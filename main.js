@@ -15,9 +15,9 @@ controls.maxPolarAngle=Math.PI*.49; controls.minDistance=.10; controls.maxDistan
 controls.enableDamping=true;controls.dampingFactor=.08;controls.rotateSpeed=.45;controls.zoomSpeed=.55;controls.panSpeed=.55;controls.screenSpacePanning=false;
 scene.add(new THREE.AmbientLight(0xffffff,.85));
 const sun=new THREE.DirectionalLight(0xffffff,1.8); sun.position.set(18,30,12); scene.add(sun);
-const layers={}; for(const id of ['terreno','agua','verde','calles','senalizacion','vertical','edificios','semaforos']){layers[id]=new THREE.Group();scene.add(layers[id]);}
+const layers={}; for(const id of ['terreno','agua','verde','calles','aceras','senalizacion','vertical','edificios','semaforos']){layers[id]=new THREE.Group();scene.add(layers[id]);}
 const layerList=document.getElementById('layerList');
-for(const [id,label] of [['terreno','Terreno/relieve'],['agua','Ríos'],['verde','Verde'],['calles','Calles'],['senalizacion','Señalización horizontal'],['vertical','Señalización vertical'],['edificios','Edificios'],['semaforos','Semáforos']]){
+for(const [id,label] of [['terreno','Terreno/relieve'],['agua','Ríos'],['verde','Verde'],['calles','Calles'],['aceras','Aceras peatones'],['senalizacion','Señalización horizontal'],['vertical','Señalización vertical'],['edificios','Edificios'],['semaforos','Semáforos']]){
  const row=document.createElement('label'); row.innerHTML=`<input type="checkbox" checked> ${label}`;
  row.querySelector('input').onchange=e=>layers[id].visible=e.target.checked; layerList.appendChild(row);}
 let relief=null; const buildingPolys=[]; const bGrid=new Map();
@@ -83,6 +83,65 @@ async function init(){
      tri(pos,[p[0]*S,cy,p[1]*S],[(p[0]+Math.cos(a1)*w)*S,cy,(p[1]+Math.sin(a1)*w)*S],[(p[0]+Math.cos(a2)*w)*S,cy,(p[1]+Math.sin(a2)*w)*S]);
      for(let j=0;j<3;j++)col.push(c.r,c.g,c.b);}}}
   layers.calles.add(new THREE.Mesh(merged(pos,col),new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})));}
+
+ // Aceras peatonales: banda elevada + bordillo a ambos lados, fuera de la calzada
+ // (borde interior exactamente en w/2: no estrecha carriles ni tapa la pintura).
+ // Rebaje a nivel de calzada en pasos de cebra y corte en cruces (esquinas).
+ {const pos=[],col=[],idx=[];let vc=0;
+  const cTop=new THREE.Color(0xcfc8b8),cTop2=new THREE.Color(0xc4bda9),cCurb=new THREE.Color(0x8f8a7d),cSide=new THREE.Color(0xa79f8d);
+  const SW={secondary:2.3,tertiary:2.1,residential:1.8,unclassified:1.8,living_street:1.4};
+  // Cruces: punto compartido por >1 vía -> radio de corte según la vía transversal
+  const nodeRoads=new Map();
+  data.roads.forEach((r,ri)=>{for(const pt of r.pts){const k=pt[0]+','+pt[1];
+   if(!nodeRoads.has(k))nodeRoads.set(k,[]);const a=nodeRoads.get(k);
+   if(!a.some(e=>e.ri===ri))a.push({ri,w:r.w});}});
+  const trimAt=(pt,ri)=>{const a=nodeRoads.get(pt[0]+','+pt[1])||[];
+   const others=a.filter(e=>e.ri!==ri);if(!others.length)return 0;
+   return Math.max(...others.map(e=>e.w))/2+.25;};
+  // Pasos de cebra en rejilla para rebajes
+  const crossGrid=new Map();
+  for(const sg of (data.signs||[]).filter(x=>x.k==='crossing')){
+   const k=Math.floor(sg.x/12)+','+Math.floor(sg.z/12);
+   if(!crossGrid.has(k))crossGrid.set(k,[]);crossGrid.get(k).push(sg);}
+  // factor 0 = rebajado a calzada, 1 = bordillo completo, según distancia
+  // longitudinal al paso de cebra más cercano sobre esta misma calle
+  const curbFactor=(x,z,ux,uz,halfW)=>{
+   let best=1e9;
+   for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
+    for(const sg of (crossGrid.get((Math.floor(x/12)+i)+','+(Math.floor(z/12)+j))||[])){
+     const dx=sg.x-x,dz=sg.z-z,lon=Math.abs(dx*ux+dz*uz),lat=Math.abs(dx*uz-dz*ux);
+     if(lat<halfW+1.2&&lon<best)best=lon;}
+   if(best<=1.4)return 0; if(best>=3.2)return 1; return (best-1.4)/1.8;};
+  const vert=(x,y,z,c)=>{pos.push(x*S,y,z*S);col.push(c.r,c.g,c.b);return vc++;};
+  data.roads.forEach((r,ri)=>{const sw=SW[r.c];if(!sw)return;
+   const half=r.w/2,deck=r.bridge?.06:0;
+   for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1];
+    const segL=Math.hypot(B[0]-A[0],B[1]-A[1]);if(segL<2)continue;
+    const ux=(B[0]-A[0])/segL,uz=(B[1]-A[1])/segL,nx=-uz,nz=ux;
+    const t0=trimAt(A,ri),t1=segL-trimAt(B,ri);if(t1-t0<1.2)continue;
+    const steps=Math.max(1,Math.ceil((t1-t0)/18));
+    for(let st=0;st<steps;st++){
+     const d0=t0+(t1-t0)*st/steps,d1=t0+(t1-t0)*(st+1)/steps;
+     const p0=[A[0]+ux*d0,A[1]+uz*d0],p1=[A[0]+ux*d1,A[1]+uz*d1];
+     const f0=curbFactor(p0[0],p0[1],ux,uz,half),f1=curbFactor(p1[0],p1[1],ux,uz,half);
+     for(const side of[-1,1]){
+      const topC=(st+i)%2?cTop:cTop2;
+      const corner=(p,f,off)=>{const x=p[0]+nx*side*off,z=p[1]+nz*side*off;
+       return [x,z,groundY(x,z)+deck+.0042+f*.0011];}; // 12 cm sobre calzada, 1 cm en rebaje
+      const i0=corner(p0,f0,half),i1=corner(p1,f1,half),o0=corner(p0,f0,half+sw),o1=corner(p1,f1,half+sw);
+      const vTi0=vert(i0[0],i0[2],i0[1],topC),vTi1=vert(i1[0],i1[2],i1[1],topC);
+      const vTo0=vert(o0[0],o0[2],o0[1],topC),vTo1=vert(o1[0],o1[2],o1[1],topC);
+      const vCi0=vert(i0[0],i0[2],i0[1],cCurb),vCi1=vert(i1[0],i1[2],i1[1],cCurb);
+      const vBi0=vert(i0[0],groundY(i0[0],i0[1])+deck+.0038,i0[1],cCurb);
+      const vBi1=vert(i1[0],groundY(i1[0],i1[1])+deck+.0038,i1[1],cCurb);
+      const vSo0=vert(o0[0],o0[2],o0[1],cSide),vSo1=vert(o1[0],o1[2],o1[1],cSide);
+      const vBo0=vert(o0[0],groundY(o0[0],o0[1])+deck-.004,o0[1],cSide);
+      const vBo1=vert(o1[0],groundY(o1[0],o1[1])+deck-.004,o1[1],cSide);
+      if(side>0)idx.push(vTi0,vTo0,vTi1,vTi1,vTo0,vTo1, vCi0,vBi0,vCi1,vCi1,vBi0,vBi1, vSo0,vSo1,vBo0,vSo1,vBo1,vBo0);
+      else idx.push(vTi0,vTi1,vTo0,vTi1,vTo1,vTo0, vCi0,vCi1,vBi0,vCi1,vBi1,vBi0, vSo0,vBo0,vSo1,vSo1,vBo0,vBo1);
+     }}}});
+  const g=merged(pos,col);g.setIndex(idx);
+  layers.aceras.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,flatShading:true})));}
  // Edificios extruidos fusionados (1 draw call)
  {const pos=[],col=[],pal=[0xe8e0d0,0xded2bd,0xf0e7d6,0xd8c9ae,0xe2c9b8].map(h=>new THREE.Color(h));
   data.buildings.forEach((b,bi)=>{const c=pal[bi%pal.length],pts=b.pts;
@@ -147,7 +206,7 @@ async function init(){
   data.signals.forEach((p,i)=>{m.setPosition(p[0]*S,groundY(p[0],p[1])+.35,p[1]*S);inst.setMatrixAt(i,m);});
   layers.semaforos.add(inst);}
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles por sentido · ${data.signals.length} semáforos · coche 4,5×1,8 m`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles por sentido · aceras con bordillo · ${data.signals.length} semáforos · coche 4,5×1,8 m`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
