@@ -25,9 +25,21 @@ button.on{background:var(--acc);color:#1a1600;border-color:var(--acc);font-weigh
 #hud{right:10px;bottom:10px;padding:10px 16px;text-align:center;display:none;min-width:118px}
 #hud.on{display:block}#speed{font-size:42px;font-weight:800;line-height:1;color:var(--acc)}#hud small{color:var(--mut)}
 #steerbar{height:6px;background:#234034;border-radius:99px;margin-top:8px;position:relative}#steerdot{position:absolute;left:50%;top:-3px;width:12px;height:12px;border-radius:50%;background:var(--acc);transform:translateX(-50%)}
-#touch{position:fixed;inset:auto 10px 86px 10px;z-index:6;display:none;justify-content:space-between;pointer-events:none}
-#touch.on{display:flex}#touch div{display:flex;gap:10px}#touch button{pointer-events:auto;width:68px;height:68px;border-radius:50%;font-size:26px;background:rgba(16,35,28,.75);touch-action:none;user-select:none;-webkit-user-select:none}
-#touch button.gas{background:rgba(255,201,40,.85);color:#1a1600}#touch button:active{filter:brightness(1.5)}
+#cockpit{position:fixed;inset:auto 0 0 0;z-index:6;display:flex;justify-content:space-between;align-items:flex-end;padding:10px;pointer-events:none}
+#wheel{pointer-events:auto;width:132px;height:132px;border-radius:50%;border:14px solid rgba(20,30,26,.88);position:relative;touch-action:none;box-shadow:inset 0 0 0 3px #3a6350}
+#wheel:before,#wheel:after{content:'';position:absolute;background:rgba(20,30,26,.88);left:50%;top:50%}
+#wheel:before{width:104px;height:14px;transform:translate(-50%,-50%)}
+#wheel:after{width:14px;height:52px;transform:translate(-50%,0)}
+#wheel i{position:absolute;left:50%;top:6px;width:10px;height:10px;border-radius:50%;background:var(--acc);transform:translateX(-50%);z-index:1}
+#pedals{display:flex;gap:10px;align-items:flex-end}
+#pedals button{pointer-events:auto;width:62px;height:86px;border-radius:16px;font-size:13px;font-weight:700;background:rgba(16,35,28,.8);touch-action:none;user-select:none}
+#pedals button.gas{background:rgba(255,201,40,.88);color:#1a1600;height:104px}
+#prnd{pointer-events:auto;display:flex;flex-direction:column;gap:4px;margin-right:8px}
+#prnd button{width:42px;height:38px;border-radius:10px;font-weight:800}
+#prnd button.on{background:var(--acc);color:#1a1600}
+#hud{right:10px;bottom:126px}
+#dial{width:86px;height:86px;margin:auto;border-radius:50%;border:4px solid #3a6350;display:grid;place-items:center;background:radial-gradient(circle,#1d3d30 58%,transparent 59%)}
+#pedals button:active{filter:brightness(1.5)}
 @media(max-width:720px){
 #info{display:none}
 #head{top:8px;left:8px;right:8px;max-width:none;padding:8px 12px}
@@ -35,7 +47,8 @@ button.on{background:var(--acc);color:#1a1600;border-color:var(--acc);font-weigh
 #head p{display:none}
 #bar{top:56px;right:8px;padding:6px}
 #bar button{padding:6px 9px;font-size:12px}
-#layers{left:8px;bottom:8px;max-height:34vh;font-size:12px;padding:8px 10px}
+#layers{left:8px;top:104px;bottom:auto;max-height:30vh;font-size:12px;padding:8px 10px;z-index:7}
+#wheel{width:112px;height:112px;border-width:12px}#hud{bottom:118px;min-width:104px;padding:8px}#speed{font-size:34px}
 #layers summary{cursor:pointer;list-style:none}
 #err{inset:auto 8px 8px 8px}
 }
@@ -55,8 +68,8 @@ button.on{background:var(--acc);color:#1a1600;border-color:var(--acc);font-weigh
 </nav>
 <details class="panel" id="layers" aria-label="Capas" open><summary><b>Capas</b></summary><div id="layerList"></div></details>
 <aside class="panel" id="info"><h2>Piloto Girona</h2><div>Calles, edificios y relieve reales. Grafo DGT en data/grafo.json.</div></aside>
-<div id="hud" class="panel"><div id="speed">0</div><small>km/h · <span id="gear">N</span></small><div id="steerbar"><i id="steerdot"></i></div></div>
-<div id="touch"><div class="tleft"><button data-k="left">◀</button><button data-k="right">▶</button></div><div class="tright"><button data-k="brake">▼</button><button data-k="gas" class="gas">▲</button></div></div>
+<div id="hud" class="panel on"><div id="dial"><div><div id="speed">0</div><small>km/h</small></div></div><small>Marcha <b id="gear">D</b></small><div id="steerbar"><i id="steerdot"></i></div></div>
+<div id="cockpit"><div id="wheel" aria-label="Volante"><i></i></div><div id="pedals"><div id="prnd"><button data-g="P">P</button><button data-g="R">R</button><button data-g="N">N</button><button data-g="D" class="on">D</button></div><button data-k="brake">FRENO</button><button data-k="gas" class="gas">GAS</button></div></div>
 <div id="err" role="alert"></div>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 <script>if(innerWidth<=720)document.getElementById('layers').open=false;</script>
