@@ -29,6 +29,20 @@ function groundY(x,z){ // metros locales -> altura visual en unidades
  const e=g(j,i)*(1-fu)*(1-fv)+g(j,i+1)*fu*(1-fv)+g(j+1,i)*(1-fu)*fv+g(j+1,i+1)*fu*fv;
  return (e-min)*EXAG*S;
 }
+// Tablero de puente: arco suave 0 en estribos -> máx. en centro (sin escalón)
+let deckSegs=[],signalSys=null; const deckGrid=new Map();
+function bridgeLift(r,dist,L){if(!r.bridge||L<3)return 0;
+ const H=L<14?.012:L<35?.022:.035, ramp=Math.min(22,L*.42);
+ const t=Math.max(0,Math.min(1,Math.min(dist,(L-dist))/ramp));
+ return H*t*t*(3-2*t);}
+function deckLiftAt(x,z){let best=0,bd=1e9;
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
+  for(const sg of (deckGrid.get((Math.floor(x/40)+i)+','+(Math.floor(z/40)+j))||[])){
+   const dx=sg.b[0]-sg.a[0],dz=sg.b[1]-sg.a[1],L2=dx*dx+dz*dz||1;
+   let t=((x-sg.a[0])*dx+(z-sg.a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));
+   const d=Math.hypot(x-(sg.a[0]+dx*t),z-(sg.a[1]+dz*t));
+   if(d<sg.w/2+1.6&&d<bd){bd=d;best=sg.la+(sg.lb-sg.la)*t;}}
+ return best;}
 function merged(pos,col){const g=new THREE.BufferGeometry();
  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
  if(col)g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
@@ -71,17 +85,49 @@ async function init(){
  // Calles: cintas fusionadas por clase
  {const pos=[],col=[],cAsf=new THREE.Color(0x33383d),cMain=new THREE.Color(0x2b2f36);
   for(const r of data.roads){const w=r.w/2,c=['secondary','tertiary'].includes(r.c)?cMain:cAsf;
-   for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1],steps=Math.max(1,Math.ceil(Math.hypot(B[0]-A[0],B[1]-A[1])/15));
+   const cum=[0];for(let i=1;i<r.pts.length;i++)cum.push(cum[i-1]+Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]));
+   const Ltot=cum[cum.length-1];
+   for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1],segL=cum[i+1]-cum[i],steps=Math.max(1,Math.ceil(segL/12));
+    if(r.bridge){const sg={a:A,b:B,w:r.w,la:bridgeLift(r,cum[i],Ltot),lb:bridgeLift(r,cum[i+1],Ltot)};deckSegs.push(sg);
+     for(let gx=Math.floor((Math.min(A[0],B[0])-15)/40);gx<=Math.floor((Math.max(A[0],B[0])+15)/40);gx++)
+      for(let gz=Math.floor((Math.min(A[1],B[1])-15)/40);gz<=Math.floor((Math.max(A[1],B[1])+15)/40);gz++){
+       const k=gx+','+gz;if(!deckGrid.has(k))deckGrid.set(k,[]);deckGrid.get(k).push(sg);}}
     for(let st=0;st<steps;st++){const a=[A[0]+(B[0]-A[0])*st/steps,A[1]+(B[1]-A[1])*st/steps],b=[A[0]+(B[0]-A[0])*(st+1)/steps,A[1]+(B[1]-A[1])*(st+1)/steps],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L*w,nz=dx/L*w;
-    const q=[[a[0]+nx,a[1]+nz],[a[0]-nx,a[1]-nz],[b[0]-nx,b[1]-nz],[b[0]+nx,b[1]+nz]]
-      .map(p=>[p[0]*S,groundY(p[0],p[1])+.004+(r.bridge?.06:0),p[1]*S]);
+    const la=bridgeLift(r,cum[i]+segL*st/steps,Ltot),lb=bridgeLift(r,cum[i]+segL*(st+1)/steps,Ltot);
+    const q=[[a[0]+nx,a[1]+nz,la],[a[0]-nx,a[1]-nz,la],[b[0]-nx,b[1]-nz,lb],[b[0]+nx,b[1]+nz,lb]]
+      .map(p=>[p[0]*S,groundY(p[0],p[1])+.004+p[2],p[1]*S]);
     tri(pos,q[0],q[1],q[2]);tri(pos,q[0],q[2],q[3]);
     for(let k=0;k<6;k++)col.push(c.r,c.g,c.b);}}
    // Uniones limpias: disco de asfalto en cada vértice (sin huecos en curvas/rotondas)
-   for(const p of r.pts){const cy=groundY(p[0],p[1])+.0022+(r.bridge?.06:0),SEG=10;
+   r.pts.forEach((p,pi)=>{const cy=groundY(p[0],p[1])+.0022+bridgeLift(r,cum[pi],Ltot),SEG=10;
     for(let k=0;k<SEG;k++){const a1=k/SEG*6.283,a2=(k+1)/SEG*6.283;
      tri(pos,[p[0]*S,cy,p[1]*S],[(p[0]+Math.cos(a1)*w)*S,cy,(p[1]+Math.sin(a1)*w)*S],[(p[0]+Math.cos(a2)*w)*S,cy,(p[1]+Math.sin(a2)*w)*S]);
-     for(let j=0;j<3;j++)col.push(c.r,c.g,c.b);}}}
+     for(let j=0;j<3;j++)col.push(c.r,c.g,c.b);}});}
+  // Pretiles y pilas de puente
+  {const cRail=new THREE.Color(0xb9b2a2),cPier=new THREE.Color(0x9a9484);
+   for(const r of data.roads){if(!r.bridge)continue;const w=r.w/2;
+    const cum=[0];for(let i=1;i<r.pts.length;i++)cum.push(cum[i-1]+Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]));
+    const Ltot=cum[cum.length-1];if(Ltot<8)continue;
+    for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1],segL=cum[i+1]-cum[i],steps=Math.max(1,Math.ceil(segL/10));
+     for(let st=0;st<steps;st++){const a=[A[0]+(B[0]-A[0])*st/steps,A[1]+(B[1]-A[1])*st/steps],b=[A[0]+(B[0]-A[0])*(st+1)/steps,A[1]+(B[1]-A[1])*(st+1)/steps];
+      const dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L,nz=dx/L;
+      const la=bridgeLift(r,cum[i]+segL*st/steps,Ltot),lb=bridgeLift(r,cum[i]+segL*(st+1)/steps,Ltot);
+      for(const side of[-1,1]){const ex=nx*side*(w-.18),ez=nz*side*(w-.18);
+       const b0=[(a[0]+ex)*S,groundY(a[0]+ex,a[1]+ez)+.004+la,(a[1]+ez)*S],b1=[(b[0]+ex)*S,groundY(b[0]+ex,b[1]+ez)+.004+lb,(b[1]+ez)*S];
+       const t0=[b0[0],b0[1]+.009,b0[2]],t1=[b1[0],b1[1]+.009,b1[2]];
+       tri(pos,b0,b1,t1);tri(pos,b0,t1,t0);for(let k=0;k<6;k++)col.push(cRail.r,cRail.g,cRail.b);}}}
+    // pilas cada ~32 m en puentes largos, del tablero al suelo
+    if(Ltot>42)for(let d=26;d<Ltot-14;d+=32){
+     let i=0;while(i<cum.length-2&&cum[i+1]<d)i++;
+     const A=r.pts[i],B=r.pts[i+1],segL=cum[i+1]-cum[i]||1,t=(d-cum[i])/segL;
+     const cx=A[0]+(B[0]-A[0])*t,cz=A[1]+(B[1]-A[1])*t;
+     const dx=B[0]-A[0],dz=B[1]-A[1],L=Math.hypot(dx,dz)||1,nx=-dz/L,nz=dx/L,ux=dx/L,uz=dz/L;
+     const top=groundY(cx,cz)+bridgeLift(r,d,Ltot),bot=groundY(cx,cz)-.012,hw=w*.72,ht=.65;
+     const cs=[[cx+nx*hw+ux*ht,cz+nz*hw+uz*ht],[cx-nx*hw+ux*ht,cz-nz*hw+uz*ht],[cx-nx*hw-ux*ht,cz-nz*hw-uz*ht],[cx+nx*hw-ux*ht,cz+nz*hw-uz*ht]];
+     for(let k=0;k<4;k++){const p=cs[k],q=cs[(k+1)%4];
+      tri(pos,[p[0]*S,bot,p[1]*S],[q[0]*S,bot,q[1]*S],[q[0]*S,top,q[1]*S]);
+      tri(pos,[p[0]*S,bot,p[1]*S],[q[0]*S,top,q[1]*S],[p[0]*S,top,p[1]*S]);
+      for(let j=0;j<6;j++)col.push(cPier.r,cPier.g,cPier.b);}}}}
   layers.calles.add(new THREE.Mesh(merged(pos,col),new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})));}
 
  // Aceras peatonales: banda elevada + bordillo a ambos lados, fuera de la calzada
@@ -114,7 +160,7 @@ async function init(){
    if(best<=1.4)return 0; if(best>=3.2)return 1; return (best-1.4)/1.8;};
   const vert=(x,y,z,c)=>{pos.push(x*S,y,z*S);col.push(c.r,c.g,c.b);return vc++;};
   data.roads.forEach((r,ri)=>{const sw=SW[r.c];if(!sw)return;
-   const half=r.w/2,deck=r.bridge?.06:0;
+   const half=r.w/2;
    for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1];
     const segL=Math.hypot(B[0]-A[0],B[1]-A[1]);if(segL<2)continue;
     const ux=(B[0]-A[0])/segL,uz=(B[1]-A[1])/segL,nx=-uz,nz=ux;
@@ -127,16 +173,16 @@ async function init(){
      for(const side of[-1,1]){
       const topC=(st+i)%2?cTop:cTop2;
       const corner=(p,f,off)=>{const x=p[0]+nx*side*off,z=p[1]+nz*side*off;
-       return [x,z,groundY(x,z)+deck+.0042+f*.0011];}; // 12 cm sobre calzada, 1 cm en rebaje
+       return [x,z,groundY(x,z)+deckLiftAt(p[0],p[1])+.0042+f*.0011];}; // 12 cm sobre calzada, 1 cm en rebaje
       const i0=corner(p0,f0,half),i1=corner(p1,f1,half),o0=corner(p0,f0,half+sw),o1=corner(p1,f1,half+sw);
       const vTi0=vert(i0[0],i0[2],i0[1],topC),vTi1=vert(i1[0],i1[2],i1[1],topC);
       const vTo0=vert(o0[0],o0[2],o0[1],topC),vTo1=vert(o1[0],o1[2],o1[1],topC);
       const vCi0=vert(i0[0],i0[2],i0[1],cCurb),vCi1=vert(i1[0],i1[2],i1[1],cCurb);
-      const vBi0=vert(i0[0],groundY(i0[0],i0[1])+deck+.0038,i0[1],cCurb);
-      const vBi1=vert(i1[0],groundY(i1[0],i1[1])+deck+.0038,i1[1],cCurb);
+      const vBi0=vert(i0[0],groundY(i0[0],i0[1])+deckLiftAt(p0[0],p0[1])+.0038,i0[1],cCurb);
+      const vBi1=vert(i1[0],groundY(i1[0],i1[1])+deckLiftAt(p1[0],p1[1])+.0038,i1[1],cCurb);
       const vSo0=vert(o0[0],o0[2],o0[1],cSide),vSo1=vert(o1[0],o1[2],o1[1],cSide);
-      const vBo0=vert(o0[0],groundY(o0[0],o0[1])+deck-.004,o0[1],cSide);
-      const vBo1=vert(o1[0],groundY(o1[0],o1[1])+deck-.004,o1[1],cSide);
+      const vBo0=vert(o0[0],groundY(o0[0],o0[1])+deckLiftAt(p0[0],p0[1])-.004,o0[1],cSide);
+      const vBo1=vert(o1[0],groundY(o1[0],o1[1])+deckLiftAt(p1[0],p1[1])-.004,o1[1],cSide);
       if(side>0)idx.push(vTi0,vTo0,vTi1,vTi1,vTo0,vTo1, vCi0,vBi0,vCi1,vCi1,vBi0,vBi1, vSo0,vSo1,vBo0,vSo1,vBo1,vBo0);
       else idx.push(vTi0,vTi1,vTo0,vTi1,vTo1,vTo0, vCi0,vCi1,vBi0,vCi1,vBi1,vBi0, vSo0,vBo0,vSo1,vSo1,vBo0,vBo1);
      }}}});
@@ -158,55 +204,137 @@ async function init(){
     for(let k=0;k<6;k++)col.push(c.r*.92,c.g*.92,c.b*.92);}});
   layers.edificios.add(new THREE.Mesh(merged(pos,col),new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,flatShading:true})));}
 
- // Señalización horizontal procedural: bordes, separadores y centro según lf/lb
+ // Señalización horizontal procedural (auditada): calzada centrada en la
+ // envolvente (carriles de lane_w, márgenes = aparcamiento sin pintar),
+ // recorte en cruces para no atravesar la caja del cruce, sin línea central
+ // en convivencia ni separadores en glorieta, discontinuas con fase continua.
  {const pos=[],col=[],white=new THREE.Color(0xf4f4ee),yellow=new THREE.Color(0xffc928);
   const quad=(a,b,off,half,c,y)=>{const dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L,nz=dx/L;
    const q=[[a[0]+nx*(off-half),a[1]+nz*(off-half)],[a[0]+nx*(off+half),a[1]+nz*(off+half)],[b[0]+nx*(off+half),b[1]+nz*(off+half)],[b[0]+nx*(off-half),b[1]+nz*(off-half)]]
-    .map(pt=>[pt[0]*S,groundY(pt[0],pt[1])+y,pt[1]*S]);
+    .map(pt=>[pt[0]*S,groundY(pt[0],pt[1])+y+deckLiftAt(pt[0],pt[1]),pt[1]*S]);
    tri(pos,q[0],q[1],q[2]);tri(pos,q[0],q[2],q[3]);for(let k=0;k<6;k++)col.push(c.r,c.g,c.b);};
-  for(const r of data.roads){const total=(r.lf||0)+(r.lb||0); if(!total||r.c==='service')continue;
-   const lane=r.w/total, y=.0032+(r.bridge?.06:0);
-   for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]); if(L<4)continue;
-    quad(a,b,-r.w/2+.25,.09,white,y); quad(a,b,r.w/2-.25,.09,white,y);
-    for(let k=1;k<total;k++){const off=-r.w/2+k*lane, center=(k===r.lb&&r.lb>0&&r.lf>0);
-     if(center){ // línea central continua amarilla suave en 2+2, discontinua blanca en 1+1
-       if(total>=4)quad(a,b,off,.10,yellow,y);
-       else for(let d=0;d<L;d+=6){const t0=d/L,t1=Math.min(1,(d+3)/L);
-         quad([a[0]+(b[0]-a[0])*t0,a[1]+(b[1]-a[1])*t0],[a[0]+(b[0]-a[0])*t1,a[1]+(b[1]-a[1])*t1],off,.09,white,y);}
-     } else for(let d=0;d<L;d+=6){const t0=d/L,t1=Math.min(1,(d+3)/L);
-       quad([a[0]+(b[0]-a[0])*t0,a[1]+(b[1]-a[1])*t0],[a[0]+(b[0]-a[0])*t1,a[1]+(b[1]-a[1])*t1],off,.08,white,y);}
-    }
-   }}
-  // Cebras en pasos OSM (muestreo visual: franjas cortas)
+  // nodos compartidos -> recorte según ancho de la vía transversal
+  const nodeRoads=new Map();
+  data.roads.forEach((r,ri)=>{for(const pt of r.pts){const k=pt[0]+','+pt[1];
+   if(!nodeRoads.has(k))nodeRoads.set(k,[]);const a=nodeRoads.get(k);
+   if(!a.some(e=>e.ri===ri))a.push({ri,w:r.w});}});
+  const trimAt=(pt,ri)=>{const a=nodeRoads.get(pt[0]+','+pt[1])||[];
+   const others=a.filter(e=>e.ri!==ri);if(!others.length)return 0;
+   return Math.max(...others.map(e=>e.w))/2+.3;};
+  data.roads.forEach((r,ri)=>{const total=(r.lf||0)+(r.lb||0);
+   if(!total||r.c==='service')return;
+   const laneW=r.lane_w||3,carW=Math.min(r.w,total*laneW),y=.0032;
+   const cum=[0];for(let i=1;i<r.pts.length;i++)cum.push(cum[i-1]+Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]));
+   for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1],L=cum[i+1]-cum[i];if(L<2)continue;
+    const ux=(B[0]-A[0])/L,uz=(B[1]-A[1])/L;
+    const d0=trimAt(A,ri),d1=L-trimAt(B,ri);if(d1-d0<1.5)continue;
+    const P=d=>[A[0]+ux*d,A[1]+uz*d],a=P(d0),b=P(d1);
+    if(r.c!=='living_street'){quad(a,b,-carW/2+.18,.08,white,y);quad(a,b,carW/2-.18,.08,white,y);}
+    if(r.roundabout||r.c==='living_street')continue;
+    for(let k=1;k<total;k++){const off=-carW/2+k*laneW,center=(k===r.lb&&r.lb>0&&r.lf>0);
+     if(center&&total>=4){quad(a,b,off,.10,yellow,y);continue;}
+     // discontinua 3 m / hueco 3 m con fase por distancia acumulada de la vía
+     const startD=cum[i]+d0,endD=cum[i]+d1;
+     for(let d=Math.floor(startD/6)*6;d<endD;d+=6){
+      const s0=Math.max(startD,d),s1=Math.min(endD,d+3);if(s1-s0<.4)continue;
+      quad(P(s0-cum[i]),P(s1-cum[i]),off,center?.09:.08,white,y);}}
+   }});
+  // Cebras en pasos OSM: franjas dentro de la calzada, no sobre vías de servicio
   for(const sg of (data.signs||[]).filter(x=>x.k==='crossing')){
-   let best=null,bd=1e9;for(const r of data.roads)for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1],dx=b[0]-a[0],dz=b[1]-a[1],L2=dx*dx+dz*dz||1;let t=((sg.x-a[0])*dx+(sg.z-a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));const d=Math.hypot(sg.x-(a[0]+dx*t),sg.z-(a[1]+dz*t));if(d<bd){bd=d;best={a,b,w:r.w};}}
-   if(!best||bd>18)continue;const dx=best.b[0]-best.a[0],dz=best.b[1]-best.a[1],L=Math.hypot(dx,dz)||1,ux=dx/L,uz=dz/L;
-   for(let off=-best.w/2+.7;off<best.w/2-.4;off+=1.35)
-    quad([sg.x-ux*1.6,sg.z-uz*1.6],[sg.x+ux*1.6,sg.z+uz*1.6],off,.32,white,.0034);}
+   let best=null,bd=1e9;for(const r of data.roads)for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1],dx=b[0]-a[0],dz=b[1]-a[1],L2=dx*dx+dz*dz||1;let t=((sg.x-a[0])*dx+(sg.z-a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));const d=Math.hypot(sg.x-(a[0]+dx*t),sg.z-(a[1]+dz*t));if(d<bd){bd=d;best={a,b,r};}}
+   if(!best||bd>18||best.r.c==='service')continue;
+   const dx=best.b[0]-best.a[0],dz=best.b[1]-best.a[1],L=Math.hypot(dx,dz)||1,ux=dx/L,uz=dz/L;
+   const total=(best.r.lf||0)+(best.r.lb||0),carW=Math.min(best.r.w,total*(best.r.lane_w||3));
+   for(let off=-carW/2+.65;off<carW/2-.35;off+=1.3)
+    quad([sg.x-ux*1.35,sg.z-uz*1.35],[sg.x+ux*1.35,sg.z+uz*1.35],off,.30,white,.0034);}
   layers.senalizacion.add(new THREE.Mesh(merged(pos,col),new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3})));}
- // Vertical básica + semáforos por acceso: postes instanciados, discos stop/ceda, cabezales
+ // Vertical básica: postes y discos stop/ceda a escala real
  {const signs=(data.signs||[]).filter(x=>['stop','give_way'].includes(x.k));
-  const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0006,.0006,.028,5),new THREE.MeshLambertMaterial({color:0x777777}),Math.max(1,signs.length+data.signals.length));
+  const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0006,.0006,.028,5),new THREE.MeshLambertMaterial({color:0x777777}),Math.max(1,signs.length));
   const disc=new THREE.InstancedMesh(new THREE.CylinderGeometry(.003,.003,.0004,8),new THREE.MeshBasicMaterial({color:0xd92323}),Math.max(1,signs.length));
-  const head=new THREE.InstancedMesh(new THREE.BoxGeometry(.003,.009,.0025),new THREE.MeshLambertMaterial({color:0x222222}),Math.max(1,data.signals.length));
-  const lamp=new THREE.InstancedMesh(new THREE.SphereGeometry(.0011,8,6),new THREE.MeshBasicMaterial({color:0xff3b30}),Math.max(1,data.signals.length));
-  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(Math.PI/2,0,0);q.setFromEuler(e);
+  const m=new THREE.Matrix4(),q=new THREE.Quaternion();q.setFromEuler(new THREE.Euler(Math.PI/2,0,0));
   signs.forEach((sg,i)=>{const y=groundY(sg.x,sg.z);
    m.compose(new THREE.Vector3(sg.x*S,y+.014,sg.z*S),new THREE.Quaternion(),new THREE.Vector3(1,1,1));pole.setMatrixAt(i,m);
    m.compose(new THREE.Vector3(sg.x*S,y+.026,sg.z*S),q,new THREE.Vector3(1,1,1));disc.setMatrixAt(i,m);});
-  data.signals.forEach((pt,i)=>{const y=groundY(pt[0],pt[1]),idx=signs.length+i;
-   m.compose(new THREE.Vector3(pt[0]*S,y+.016,pt[1]*S),new THREE.Quaternion(),new THREE.Vector3(1,1,1));pole.setMatrixAt(idx,m);
-   m.compose(new THREE.Vector3(pt[0]*S,y+.036,pt[1]*S),new THREE.Quaternion(),new THREE.Vector3(1,1,1));head.setMatrixAt(i,m);
-   m.compose(new THREE.Vector3(pt[0]*S,y+.039,pt[1]*S),new THREE.Quaternion(),new THREE.Vector3(1,1,1));lamp.setMatrixAt(i,m);});
-  layers.vertical.add(pole,disc); layers.semaforos.add(head,lamp);}
- // Semáforos (marcador heredado sustituido por cabezales)
- if(false)
- {const inst=new THREE.InstancedMesh(new THREE.SphereGeometry(.07,8,6),new THREE.MeshBasicMaterial({color:0xffc928}),data.signals.length);
-  const m=new THREE.Matrix4();
-  data.signals.forEach((p,i)=>{m.setPosition(p[0]*S,groundY(p[0],p[1])+.35,p[1]*S);inst.setMatrixAt(i,m);});
-  layers.semaforos.add(inst);}
+  layers.vertical.add(pole,disc);}
+ // ===== Sistema semafórico de circulación =====
+ // 128 puntos OSM -> cruces por proximidad (enlace simple 40 m). Cada semáforo
+ // se asocia a su acceso (calle más cercana, sentido hacia el centro del cruce),
+ // fase por eje dominante del cruce, línea de detención pintada, peatonal en
+ // pasos cercanos y desfase de ola verde (~30 km/h) según posición del cruce.
+ {const sig=data.signals,parent=sig.map((_,i)=>i);
+  const find=a=>{while(parent[a]!==a){parent[a]=parent[parent[a]];a=parent[a];}return a;};
+  for(let i=0;i<sig.length;i++)for(let j=i+1;j<sig.length;j++)
+   if(Math.hypot(sig[i][0]-sig[j][0],sig[i][1]-sig[j][1])<=40)parent[find(i)]=find(j);
+  const groups=new Map();
+  sig.forEach((p,i)=>{const r=find(i);if(!groups.has(r))groups.set(r,[]);groups.get(r).push(i);});
+  const clusters=[...groups.values()].map(idxs=>{
+   const cx=idxs.reduce((a,i)=>a+sig[i][0],0)/idxs.length,cz=idxs.reduce((a,i)=>a+sig[i][1],0)/idxs.length;
+   return {idxs,cx,cz,offset:((cx*.72+cz*.69)/8.3%60+60)%60};});
+  // acceso de cada semáforo: segmento de calle más cercano
+  const items=sig.map((p,i)=>{
+   let best=null,bd=1e9;
+   for(const r of data.roads)for(let k=0;k<r.pts.length-1;k++){const a=r.pts[k],b=r.pts[k+1];
+    const dx=b[0]-a[0],dz=b[1]-a[1],L2=dx*dx+dz*dz||1;
+    let t=((p[0]-a[0])*dx+(p[1]-a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));
+    const d=Math.hypot(p[0]-(a[0]+dx*t),p[1]-(a[1]+dz*t));
+    if(d<bd){bd=d;const L=Math.sqrt(L2);best={r,ux:dx/L,uz:dz/L};}}
+   const cl=clusters.find(c=>c.idxs.includes(i));
+   let hx=best.ux,hz=best.uz;
+   if((cl.cx-p[0])*hx+(cl.cz-p[1])*hz<0){hx=-hx;hz=-hz;} // sentido hacia el cruce
+   const fwd=(hx*best.ux+hz*best.uz)>0;
+   const lanes=Math.max(1,fwd?(best.r.lf||1):(best.r.lb||1));
+   return {p,cl,hx,hz,axis:Math.atan2(hz,hx),w:best.r.w,stopW:Math.min(best.r.w,Math.max(2.6,lanes*(best.r.lane_w||3))),phase:0};});
+  for(const cl of clusters){ // eje dominante y reparto en 2 fases compatibles
+   let sx=0,sy=0;for(const i of cl.idxs){sx+=Math.cos(2*items[i].axis);sy+=Math.sin(2*items[i].axis);}
+   const dom=Math.atan2(sy,sx)/2;
+   for(const i of cl.idxs){let d=Math.abs(((items[i].axis-dom)%Math.PI+Math.PI)%Math.PI);
+    if(d>Math.PI/2)d=Math.PI-d;items[i].phase=(cl.idxs.length>1&&d>Math.PI/4)?1:0;}}
+  // postes, cabezales orientados al acceso y 3 lámparas por semáforo
+  const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0007,.0007,.034,5),new THREE.MeshLambertMaterial({color:0x3c4147}),sig.length);
+  const head=new THREE.InstancedMesh(new THREE.BoxGeometry(.0032,.0105,.0028),new THREE.MeshLambertMaterial({color:0x1c1e20}),sig.length);
+  const lamp=new THREE.InstancedMesh(new THREE.SphereGeometry(.00115,8,6),new THREE.MeshBasicMaterial({color:0xffffff}),sig.length*3);
+  const m=new THREE.Matrix4(),one=new THREE.Vector3(1,1,1);
+  const stopPos=[],stopCol=[],white=new THREE.Color(0xf4f4ee);
+  items.forEach((it,i)=>{const rx=it.hz,rz=-it.hx; // derecha del sentido de marcha
+   const px=it.p[0]+rx*(it.stopW/2+.7),pz=it.p[1]+rz*(it.stopW/2+.7),y=groundY(px,pz)+deckLiftAt(px,pz);
+   const yaw=Math.atan2(-it.hx,-it.hz),q=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,yaw,0));
+   m.compose(new THREE.Vector3(px*S,y+.017,pz*S),new THREE.Quaternion(),one);pole.setMatrixAt(i,m);
+   m.compose(new THREE.Vector3(px*S,y+.0355,pz*S),q,one);head.setMatrixAt(i,m);
+   [.039,.0355,.032].forEach((h,k)=>{
+    m.compose(new THREE.Vector3((px-it.hx*.17)*S,y+h,(pz-it.hz*.17)*S),new THREE.Quaternion(),one);
+    lamp.setMatrixAt(i*3+k,m);lamp.setColorAt(i*3+k,new THREE.Color(0x331111));});
+   // línea de detención transversal al acceso, 0,5 m antes del punto OSM
+   const cx=it.p[0]-it.hx*.5,cz=it.p[1]-it.hz*.5,hw=it.stopW/2;
+   const qd=[[cx+rx*hw-it.hx*.22,cz+rz*hw-it.hz*.22],[cx-rx*hw-it.hx*.22,cz-rz*hw-it.hz*.22],
+             [cx-rx*hw+it.hx*.22,cz-rz*hw+it.hz*.22],[cx+rx*hw+it.hx*.22,cz+rz*hw+it.hz*.22]]
+    .map(pt=>[pt[0]*S,groundY(pt[0],pt[1])+.0036+deckLiftAt(pt[0],pt[1]),pt[1]*S]);
+   tri(stopPos,qd[0],qd[1],qd[2]);tri(stopPos,qd[0],qd[2],qd[3]);
+   for(let k=0;k<6;k++)stopCol.push(white.r,white.g,white.b);});
+  const stopMesh=new THREE.Mesh(merged(stopPos,stopCol),
+   new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}));
+  // peatonal: pasos de cebra a <=30 m del cruce (máx. 6, sin duplicar)
+  const crossings=(data.signs||[]).filter(x=>x.k==='crossing'),pedItems=[];
+  for(const cl of clusters){
+   const near=crossings.map(c=>({c,d:Math.hypot(c.x-cl.cx,c.z-cl.cz)}))
+    .filter(o=>o.d<=30).sort((a,b)=>a.d-b.d);
+   const chosen=[];
+   for(const o of near){if(chosen.length>=6)break;
+    if(chosen.some(q=>Math.hypot(q.c.x-o.c.x,q.c.z-o.c.z)<8))continue;chosen.push(o);}
+   for(const o of chosen){
+    let ni=cl.idxs[0],nd=1e9;
+    for(const i of cl.idxs){const d=Math.hypot(sig[i][0]-o.c.x,sig[i][1]-o.c.z);if(d<nd){nd=d;ni=i;}}
+    pedItems.push({x:o.c.x,z:o.c.z,cl,phase:1-items[ni].phase});}}
+  const pedPole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0006,.0006,.024,5),new THREE.MeshLambertMaterial({color:0x3c4147}),Math.max(1,pedItems.length));
+  const pedLamp=new THREE.InstancedMesh(new THREE.SphereGeometry(.001,8,6),new THREE.MeshBasicMaterial({color:0xffffff}),Math.max(1,pedItems.length*2));
+  pedItems.forEach((pd,i)=>{const y=groundY(pd.x,pd.z);
+   m.compose(new THREE.Vector3(pd.x*S,y+.012,pd.z*S),new THREE.Quaternion(),one);pedPole.setMatrixAt(i,m);
+   [.026,.0225].forEach((h,k)=>{m.compose(new THREE.Vector3(pd.x*S,y+h,pd.z*S),new THREE.Quaternion(),one);
+    pedLamp.setMatrixAt(i*2+k,m);pedLamp.setColorAt(i*2+k,new THREE.Color(0x331111));});});
+  layers.semaforos.add(pole,head,lamp,stopMesh,pedPole,pedLamp);
+  signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles por sentido · aceras con bordillo · ${data.signals.length} semáforos · coche 4,5×1,8 m`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles por sentido · aceras con bordillo · ${data.signals.length} semáforos en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
@@ -330,7 +458,7 @@ function stepCar(dt){
  // Transferencia de peso visual: cabecea al acelerar/frenar, balancea al girar
  P.pitch+=((-P.acc*.012)-P.pitch)*Math.min(1,dt*5);
  P.roll+=((lat*.010)-P.roll)*Math.min(1,dt*5);
- car.position.set(P.x*S,groundY(P.x,P.z)+.004,P.z*S);
+ car.position.set(P.x*S,groundY(P.x,P.z)+deckLiftAt(P.x,P.z)+.004,P.z*S);
  car.rotation.set(P.pitch,P.yaw,P.roll,'YXZ');
  for(const pv of frontPivots)pv.rotation.y=P.steer;
  for(const w of wheels)w.rotation.x+=P.v/.33*dt;
@@ -338,7 +466,7 @@ function stepCar(dt){
  document.getElementById('steerdot').style.left=(50-P.steer/.58*46)+'%';
  if(fpWheel)fpWheel.rotation.z=P.steer*2.4;
  if(firstPerson){
-  const gy=groundY(P.x,P.z),lx=-.42,lz=.05;
+  const gy=groundY(P.x,P.z)+deckLiftAt(P.x,P.z),lx=-.42,lz=.05;
   const wx=P.x+Math.cos(P.yaw)*lx+Math.sin(P.yaw)*lz, wz=P.z-Math.sin(P.yaw)*lx+Math.cos(P.yaw)*lz;
   camera.position.set(wx*S,gy+M(1.22),wz*S);
   camera.lookAt((P.x+fx*30)*S,gy+M(1.05),(P.z+fz*30)*S);
@@ -385,7 +513,7 @@ function stepSim(dt){
  if(!SIM.on)return;
  for(const t of traffic){t.theta-=t.v/t.r*dt;
   const x=CX+Math.cos(t.theta)*t.r,z=CZ+Math.sin(t.theta)*t.r;
-  t.g.position.set(x*S,groundY(x,z)+.004,z*S);
+  t.g.position.set(x*S,groundY(x,z)+deckLiftAt(x,z)+.004,z*S);
   t.g.rotation.y=Math.atan2(Math.sin(t.theta),-Math.cos(t.theta));}
  if(SIM.done)return;
  const kmh=Math.abs(P.v)*3.6;SIM.maxV=Math.max(SIM.maxV,kmh);
@@ -407,6 +535,22 @@ function stepSim(dt){
   document.getElementById('sim').innerHTML='<b>'+(pts===4?'✅ APTO':'⚠️ NO APTO')+' · '+pts+'/4</b><br>'+rows.map(r=>(r[1]?'✅ ':'❌ ')+r[0]).join('<br>')+'<br><small>Toca 🎯 Simulacro para repetir.</small>';}
 }
 
+// Ciclo 60 s: verde 25 + ámbar 3 + todo rojo 2 por fase, desfase ola verde
+function stepSignals(now){
+ if(!signalSys)return;const tick=Math.floor(now/200);
+ if(tick===signalSys.last)return;signalSys.last=tick;
+ const state=(cl,phase)=>{const t=(now/1000+cl.offset)%60;
+  if(phase===0)return t<25?'G':t<28?'A':'R';
+  return (t>=30&&t<55)?'G':(t>=55&&t<58)?'A':'R';};
+ const ON={R:new THREE.Color(0xff3b30),A:new THREE.Color(0xffb300),G:new THREE.Color(0x2ee66b)};
+ const OFF=[new THREE.Color(0x331111),new THREE.Color(0x332211),new THREE.Color(0x113311)];
+ signalSys.items.forEach((it,i)=>{const st=state(it.cl,it.phase);
+  ['R','A','G'].forEach((k,j)=>signalSys.lamp.setColorAt(i*3+j,st===k?ON[k]:OFF[j]));});
+ signalSys.pedItems.forEach((pd,i)=>{const green=state(pd.cl,pd.phase)==='G';
+  signalSys.pedLamp.setColorAt(i*2,green?OFF[0]:ON.R);
+  signalSys.pedLamp.setColorAt(i*2+1,green?ON.G:OFF[2]);});
+ if(signalSys.lamp.instanceColor)signalSys.lamp.instanceColor.needsUpdate=true;
+ if(signalSys.pedLamp.instanceColor)signalSys.pedLamp.instanceColor.needsUpdate=true;}
 function closeCityCam(){ // cámara ciudad pegada al coche (~17 m), panorama visible
  const tx=P.x*S,tz=P.z*S,ty=groundY(P.x,P.z);
  controls.target.set(tx,ty,tz);
@@ -416,4 +560,4 @@ closeCityCam();
 init().catch(e=>{const b=document.getElementById('err');b.style.display='block';b.textContent='Error: '+e.message+' (sirve por http/GitHub Pages)';});
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 let lastT=performance.now();
-renderer.setAnimationLoop(()=>{const now=performance.now(),dt=Math.min(.05,(now-lastT)/1000);lastT=now;stepCar(dt);stepSim(dt);if(!driving&&!firstPerson)controls.update();renderer.render(scene,camera);});
+renderer.setAnimationLoop(()=>{const now=performance.now(),dt=Math.min(.05,(now-lastT)/1000);lastT=now;stepCar(dt);stepSim(dt);stepSignals(now);if(!driving&&!firstPerson)controls.update();renderer.render(scene,camera);});
