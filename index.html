@@ -22,6 +22,12 @@
 button{background:#1d3d30;color:var(--txt);border:1px solid #3a6350;border-radius:999px;padding:7px 11px;cursor:pointer;font-size:13px}
 button.on{background:var(--acc);color:#1a1600;border-color:var(--acc);font-weight:700}
 #err{position:fixed;inset:auto 10px 10px 10px;z-index:9;display:none;background:#5a1717;color:#fff;padding:12px;border-radius:12px}
+#hud{right:10px;bottom:10px;padding:10px 16px;text-align:center;display:none;min-width:118px}
+#hud.on{display:block}#speed{font-size:42px;font-weight:800;line-height:1;color:var(--acc)}#hud small{color:var(--mut)}
+#steerbar{height:6px;background:#234034;border-radius:99px;margin-top:8px;position:relative}#steerdot{position:absolute;left:50%;top:-3px;width:12px;height:12px;border-radius:50%;background:var(--acc);transform:translateX(-50%)}
+#touch{position:fixed;inset:auto 10px 86px 10px;z-index:6;display:none;justify-content:space-between;pointer-events:none}
+#touch.on{display:flex}#touch div{display:flex;gap:10px}#touch button{pointer-events:auto;width:68px;height:68px;border-radius:50%;font-size:26px;background:rgba(16,35,28,.75);touch-action:none;user-select:none;-webkit-user-select:none}
+#touch button.gas{background:rgba(255,201,40,.85);color:#1a1600}#touch button:active{filter:brightness(1.5)}
 @media(max-width:720px){
 #info{display:none}
 #head{top:8px;left:8px;right:8px;max-width:none;padding:8px 12px}
@@ -45,9 +51,12 @@ button.on{background:var(--acc);color:#1a1600;border-color:var(--acc);font-weigh
   <button id="vIso" class="on">Isométrica</button>
   <button id="vTop">Planta</button>
   <button id="vNight">Noche</button>
+  <button id="vDrive">🚗 Conducir</button>
 </nav>
 <details class="panel" id="layers" aria-label="Capas" open><summary><b>Capas</b></summary><div id="layerList"></div></details>
 <aside class="panel" id="info"><h2>Piloto Girona</h2><div>Calles, edificios y relieve reales. Grafo DGT en data/grafo.json.</div></aside>
+<div id="hud" class="panel"><div id="speed">0</div><small>km/h · <span id="gear">N</span></small><div id="steerbar"><i id="steerdot"></i></div></div>
+<div id="touch"><div class="tleft"><button data-k="left">◀</button><button data-k="right">▶</button></div><div class="tright"><button data-k="brake">▼</button><button data-k="gas" class="gas">▲</button></div></div>
 <div id="err" role="alert"></div>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 <script>if(innerWidth<=720)document.getElementById('layers').open=false;</script>
