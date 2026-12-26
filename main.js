@@ -173,7 +173,7 @@ function setDrive(on){driving=on;controls.enabled=!on;
  document.getElementById('vDrive').textContent=on?'🗺 Ciudad':'🚗 Conducir';
  if(on){const b=P.yaw+Math.PI;camPos.set((P.x+Math.sin(b)*10)*S,groundY(P.x,P.z)+M(4),(P.z+Math.cos(b)*10)*S);}}
 document.getElementById('vDrive').onclick=()=>setDrive(!driving);
-document.getElementById('vIso').onclick=()=>{setDrive(false);camera.position.set(-.4,1.4,3.4);controls.target.set(0,0,0);};
+document.getElementById('vIso').onclick=()=>{setDrive(false);closeCityCam();};
 document.getElementById('vTop').onclick=()=>{setDrive(false);camera.position.set(0,55,.01);controls.target.set(0,0,0);};
 let night=false;
 document.getElementById('vNight').onclick=e=>{night=!night;e.target.classList.toggle('on',night);
@@ -308,6 +308,11 @@ function stepSim(dt){
   document.getElementById('sim').innerHTML='<b>'+(pts===4?'✅ APTO':'⚠️ NO APTO')+' · '+pts+'/4</b><br>'+rows.map(r=>(r[1]?'✅ ':'❌ ')+r[0]).join('<br>')+'<br><small>Toca 🎯 Simulacro para repetir.</small>';}
 }
 
+function closeCityCam(){ // cámara ciudad pegada al coche (~17 m), panorama visible
+ const tx=P.x*S,tz=P.z*S,ty=groundY(P.x,P.z);
+ controls.target.set(tx,ty,tz);
+ camera.position.set(tx-.09,ty+.105,tz+.09);
+ camera.lookAt(tx,ty,tz);}
 closeCityCam();
 init().catch(e=>{const b=document.getElementById('err');b.style.display='block';b.textContent='Error: '+e.message+' (sirve por http/GitHub Pages)';});
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
