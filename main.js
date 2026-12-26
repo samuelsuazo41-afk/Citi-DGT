@@ -271,49 +271,97 @@ async function init(){
   const clusters=[...groups.values()].map(idxs=>{
    const cx=idxs.reduce((a,i)=>a+sig[i][0],0)/idxs.length,cz=idxs.reduce((a,i)=>a+sig[i][1],0)/idxs.length;
    return {idxs,cx,cz,offset:((cx*.72+cz*.69)/8.3%60+60)%60};});
-  // acceso de cada semáforo: segmento de calle más cercano
+  // Rejilla de segmentos para auditar que ningún poste quede en calzada
+  const segGrid=new Map(),CELL=40;
+  for(const r of data.roads)for(let k=0;k<r.pts.length-1;k++){const a=r.pts[k],b=r.pts[k+1];
+   const dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1,sg={r,a,b,ux:dx/L,uz:dz/L};
+   for(let gx=Math.floor((Math.min(a[0],b[0])-14)/CELL);gx<=Math.floor((Math.max(a[0],b[0])+14)/CELL);gx++)
+    for(let gz=Math.floor((Math.min(a[1],b[1])-14)/CELL);gz<=Math.floor((Math.max(a[1],b[1])+14)/CELL);gz++){
+     const key=gx+','+gz;if(!segGrid.has(key))segGrid.set(key,[]);segGrid.get(key).push(sg);}}
+  const nearSegs=(x,z)=>{const out=[];
+   for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
+    for(const sg of (segGrid.get((Math.floor(x/CELL)+i)+','+(Math.floor(z/CELL)+j))||[]))out.push(sg);
+   return out;};
+  const segDist=(x,z,sg)=>{const dx=sg.b[0]-sg.a[0],dz=sg.b[1]-sg.a[1],L2=dx*dx+dz*dz||1;
+   let t=((x-sg.a[0])*dx+(z-sg.a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));
+   return Math.hypot(x-(sg.a[0]+dx*t),z-(sg.a[1]+dz*t));};
+  // profundidad dentro de la envolvente de alguna calzada (<=0 = en acera)
+  const depthAt=(x,z)=>{let m=-1e9;
+   for(const sg of nearSegs(x,z))m=Math.max(m,sg.r.w/2-.2-segDist(x,z,sg));return m;};
+  // desplaza el poste (atrás / más a la acera) hasta salir de toda calzada
+  const clearOfRoad=(x,z,hx,hz,side)=>{let bx=x,bz=z,bd=depthAt(x,z),bc=0;
+   for(const back of[0,1.5,3,4.5,6,8,10,13,16])for(const extra of[0,.7,1.4,2.1,2.8]){
+    const cx=x-hx*back-hz*side*extra,cz=z-hz*back+hx*side*extra,dep=depthAt(cx,cz),cost=back+extra*2;
+    if(dep<bd-.01||(Math.abs(dep-bd)<=.01&&cost<bc)){bx=cx;bz=cz;bd=dep;bc=cost;}}
+   return[bx,bz];};
+  // acceso de cada semáforo: segmento de calle más cercano, proyectado al eje
   const items=sig.map((p,i)=>{
    let best=null,bd=1e9;
    for(const r of data.roads)for(let k=0;k<r.pts.length-1;k++){const a=r.pts[k],b=r.pts[k+1];
     const dx=b[0]-a[0],dz=b[1]-a[1],L2=dx*dx+dz*dz||1;
     let t=((p[0]-a[0])*dx+(p[1]-a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));
-    const d=Math.hypot(p[0]-(a[0]+dx*t),p[1]-(a[1]+dz*t));
-    if(d<bd){bd=d;const L=Math.sqrt(L2);best={r,ux:dx/L,uz:dz/L};}}
+    const q=[a[0]+dx*t,a[1]+dz*t],d=Math.hypot(p[0]-q[0],p[1]-q[1]);
+    if(d<bd){bd=d;const L=Math.sqrt(L2);best={r,q,ux:dx/L,uz:dz/L};}}
    const cl=clusters.find(c=>c.idxs.includes(i));
    let hx=best.ux,hz=best.uz;
    if((cl.cx-p[0])*hx+(cl.cz-p[1])*hz<0){hx=-hx;hz=-hz;} // sentido hacia el cruce
    const fwd=(hx*best.ux+hz*best.uz)>0;
    const lanes=Math.max(1,fwd?(best.r.lf||1):(best.r.lb||1));
-   return {p,cl,hx,hz,axis:Math.atan2(hz,hx),w:best.r.w,stopW:Math.min(best.r.w,Math.max(2.6,lanes*(best.r.lane_w||3))),phase:0};});
+   const total=(best.r.lf||0)+(best.r.lb||0),laneW=best.r.lane_w||3;
+   const carW=total?Math.min(best.r.w,total*laneW):best.r.w;
+   // banda de carriles del acceso (coords. normal n=(-uz,ux), derecha del eje)
+   const centerOff=-carW/2+(best.r.lb||0)*laneW;
+   let band=fwd?[centerOff,carW/2]:[-carW/2,centerOff];
+   if(band[1]-band[0]<1.5)band=fwd?[0,carW/2]:[-carW/2,0];
+   // Esquina derecha del acceso: lateral sobre la acera (fuera de la
+   // envolvente w/2, no solo de los carriles) y longitudinal antes de la
+   // calle transversal. Derecha del conductor en x=este,z=sur: (-hz,hx).
+   const rx=-hz,rz=hx,s=(best.q[0]-cl.cx)*hx+(best.q[1]-cl.cz)*hz;
+   let crossW=0;for(const sg of nearSegs(cl.cx,cl.cz))
+    if(Math.abs(sg.ux*hx+sg.uz*hz)<.45&&segDist(cl.cx,cl.cz,sg)<14)crossW=Math.max(crossW,sg.r.w);
+   const target=-((crossW||7)/2+1.1);
+   let sp=s;if(s>target&&s>-18)sp=target;else if(s<=-18)sp=s-1;else sp=s-.6;
+   const bx=best.q[0]+hx*(sp-s),bz=best.q[1]+hz*(sp-s),lat=best.r.w/2+.65;
+   const pole=clearOfRoad(bx+rx*lat,bz+rz*lat,hx,hz,1);
+   return {p,cl,hx,hz,ux:best.ux,uz:best.uz,axis:Math.atan2(hz,hx),w:best.r.w,
+    stopW:Math.min(best.r.w,Math.max(2.6,lanes*laneW)),band,
+    poleX:pole[0],poleZ:pole[1],stopX:bx+hx*1.1,stopZ:bz+hz*1.1,phase:0};});
+  // sin postes solapados en la misma esquina: el duplicado retrocede por la acera
+  for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){let n=0;
+   while(Math.hypot(items[i].poleX-items[j].poleX,items[i].poleZ-items[j].poleZ)<1.5&&n<4){
+    items[j].poleX+=-items[j].hx*2.4-items[j].hz*.8;
+    items[j].poleZ+=-items[j].hz*2.4+items[j].hx*.8;n++;}}
   for(const cl of clusters){ // eje dominante y reparto en 2 fases compatibles
    let sx=0,sy=0;for(const i of cl.idxs){sx+=Math.cos(2*items[i].axis);sy+=Math.sin(2*items[i].axis);}
    const dom=Math.atan2(sy,sx)/2;
    for(const i of cl.idxs){let d=Math.abs(((items[i].axis-dom)%Math.PI+Math.PI)%Math.PI);
     if(d>Math.PI/2)d=Math.PI-d;items[i].phase=(cl.idxs.length>1&&d>Math.PI/4)?1:0;}}
-  // postes, cabezales orientados al acceso y 3 lámparas por semáforo
+  // postes en la esquina derecha, cabezales orientados al conductor y 3 lámparas
   const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0007,.0007,.034,5),new THREE.MeshLambertMaterial({color:0x3c4147}),sig.length);
   const head=new THREE.InstancedMesh(new THREE.BoxGeometry(.0032,.0105,.0028),new THREE.MeshLambertMaterial({color:0x1c1e20}),sig.length);
   const lamp=new THREE.InstancedMesh(new THREE.SphereGeometry(.00115,8,6),new THREE.MeshBasicMaterial({color:0xffffff}),sig.length*3);
   const m=new THREE.Matrix4(),one=new THREE.Vector3(1,1,1);
   const stopPos=[],stopCol=[],white=new THREE.Color(0xf4f4ee);
-  items.forEach((it,i)=>{const rx=it.hz,rz=-it.hx; // derecha del sentido de marcha
-   const px=it.p[0]+rx*(it.stopW/2+.7),pz=it.p[1]+rz*(it.stopW/2+.7),y=groundY(px,pz)+deckLiftAt(px,pz);
+  items.forEach((it,i)=>{const px=it.poleX,pz=it.poleZ,y=groundY(px,pz)+deckLiftAt(px,pz);
    const yaw=Math.atan2(-it.hx,-it.hz),q=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,yaw,0));
    m.compose(new THREE.Vector3(px*S,y+.017,pz*S),new THREE.Quaternion(),one);pole.setMatrixAt(i,m);
    m.compose(new THREE.Vector3(px*S,y+.0355,pz*S),q,one);head.setMatrixAt(i,m);
    [.039,.0355,.032].forEach((h,k)=>{
     m.compose(new THREE.Vector3((px-it.hx*.17)*S,y+h,(pz-it.hz*.17)*S),new THREE.Quaternion(),one);
     lamp.setMatrixAt(i*3+k,m);lamp.setColorAt(i*3+k,new THREE.Color(0x331111));});
-   // línea de detención transversal al acceso, 0,5 m antes del punto OSM
-   const cx=it.p[0]-it.hx*.5,cz=it.p[1]-it.hz*.5,hw=it.stopW/2;
-   const qd=[[cx+rx*hw-it.hx*.22,cz+rz*hw-it.hz*.22],[cx-rx*hw-it.hx*.22,cz-rz*hw-it.hz*.22],
-             [cx-rx*hw+it.hx*.22,cz-rz*hw+it.hz*.22],[cx+rx*hw+it.hx*.22,cz+rz*hw+it.hz*.22]]
+   // línea de detención solo sobre los carriles del acceso, antes del cruce
+   const nx=-it.uz,nz=it.ux,[o0,o1]=it.band;
+   const qd=[[it.stopX+nx*o0-it.hx*.22,it.stopZ+nz*o0-it.hz*.22],
+             [it.stopX+nx*o1-it.hx*.22,it.stopZ+nz*o1-it.hz*.22],
+             [it.stopX+nx*o1+it.hx*.22,it.stopZ+nz*o1+it.hz*.22],
+             [it.stopX+nx*o0+it.hx*.22,it.stopZ+nz*o0+it.hz*.22]]
     .map(pt=>[pt[0]*S,groundY(pt[0],pt[1])+.0036+deckLiftAt(pt[0],pt[1]),pt[1]*S]);
    tri(stopPos,qd[0],qd[1],qd[2]);tri(stopPos,qd[0],qd[2],qd[3]);
    for(let k=0;k<6;k++)stopCol.push(white.r,white.g,white.b);});
   const stopMesh=new THREE.Mesh(merged(stopPos,stopCol),
    new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}));
-  // peatonal: pasos de cebra a <=30 m del cruce (máx. 6, sin duplicar)
+  // peatonal: en ambas esquinas del paso de cebra (sobre la acera, fuera de
+  // la calzada), cabezal mirando al peatón que espera en la acera de enfrente
   const crossings=(data.signs||[]).filter(x=>x.k==='crossing'),pedItems=[];
   for(const cl of clusters){
    const near=crossings.map(c=>({c,d:Math.hypot(c.x-cl.cx,c.z-cl.cz)}))
@@ -324,17 +372,37 @@ async function init(){
    for(const o of chosen){
     let ni=cl.idxs[0],nd=1e9;
     for(const i of cl.idxs){const d=Math.hypot(sig[i][0]-o.c.x,sig[i][1]-o.c.z);if(d<nd){nd=d;ni=i;}}
-    pedItems.push({x:o.c.x,z:o.c.z,cl,phase:1-items[ni].phase});}}
+    let best=null,bd=1e9;
+    for(const sg of nearSegs(o.c.x,o.c.z)){const d=segDist(o.c.x,o.c.z,sg);
+     if(d<bd){bd=d;best=sg;}}
+    if(!best||bd>18||best.r.c==='service')continue;
+    const dx=best.b[0]-best.a[0],dz=best.b[1]-best.a[1],L2=dx*dx+dz*dz||1;
+    let t=((o.c.x-best.a[0])*dx+(o.c.z-best.a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));
+    const qx=best.a[0]+dx*t,qz=best.a[1]+dz*t;
+    const sign=((qx-cl.cx)*best.ux+(qz-cl.cz)*best.uz)>=0?1:-1; // lado lejos del cruce
+    for(const side of[-1,1]){const nx=-best.uz,nz=best.ux,lat=best.r.w/2+.65;
+     const ex=qx+nx*side*lat+best.ux*sign*1.9,ez=qz+nz*side*lat+best.uz*sign*1.9;
+     // despejar de cualquier calzada moviéndose por la acera (ambos sentidos)
+     let bx=ex,bz=ez,bdep=depthAt(ex,ez);
+     for(const back of[0,1.2,2.4,3.6,5,7,9,12])for(const extra of[0,.7,1.4,2.1,2.8,3.5,4.2])
+      for(const dir of[1,-1]){const cx=ex+best.ux*dir*back+nx*side*extra,
+       cz=ez+best.uz*dir*back+nz*side*extra,dep=depthAt(cx,cz);
+       if(dep<bdep-.01){bx=cx;bz=cz;bdep=dep;}}
+     pedItems.push({x:bx,z:bz,cl,phase:1-items[ni].phase,
+      fx:-nx*side,fz:-nz*side});}}} // mira a través del paso
   const pedPole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0006,.0006,.024,5),new THREE.MeshLambertMaterial({color:0x3c4147}),Math.max(1,pedItems.length));
+  const pedHead=new THREE.InstancedMesh(new THREE.BoxGeometry(.0026,.007,.0022),new THREE.MeshLambertMaterial({color:0x1c1e20}),Math.max(1,pedItems.length));
   const pedLamp=new THREE.InstancedMesh(new THREE.SphereGeometry(.001,8,6),new THREE.MeshBasicMaterial({color:0xffffff}),Math.max(1,pedItems.length*2));
-  pedItems.forEach((pd,i)=>{const y=groundY(pd.x,pd.z);
+  pedItems.forEach((pd,i)=>{const y=groundY(pd.x,pd.z)+deckLiftAt(pd.x,pd.z);
+   const yaw=Math.atan2(pd.fx,pd.fz),q=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,yaw,0));
    m.compose(new THREE.Vector3(pd.x*S,y+.012,pd.z*S),new THREE.Quaternion(),one);pedPole.setMatrixAt(i,m);
-   [.026,.0225].forEach((h,k)=>{m.compose(new THREE.Vector3(pd.x*S,y+h,pd.z*S),new THREE.Quaternion(),one);
+   m.compose(new THREE.Vector3(pd.x*S,y+.0255,pd.z*S),q,one);pedHead.setMatrixAt(i,m);
+   [.0275,.0235].forEach((h,k)=>{m.compose(new THREE.Vector3((pd.x+pd.fx*.15)*S,y+h,(pd.z+pd.fz*.15)*S),new THREE.Quaternion(),one);
     pedLamp.setMatrixAt(i*2+k,m);pedLamp.setColorAt(i*2+k,new THREE.Color(0x331111));});});
-  layers.semaforos.add(pole,head,lamp,stopMesh,pedPole,pedLamp);
+  layers.semaforos.add(pole,head,lamp,stopMesh,pedPole,pedHead,pedLamp);
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles por sentido · aceras con bordillo · ${data.signals.length} semáforos en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles por sentido · aceras con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
