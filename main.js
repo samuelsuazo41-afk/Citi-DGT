@@ -9,9 +9,9 @@ app.appendChild(renderer.domElement);
 const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9fd3e8);
 scene.fog=new THREE.Fog(0x9fd3e8,45,110);
 const camera=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,.1,300);
-camera.position.set(0,30,34);
+camera.position.set(-.4,1.4,3.4);
 const controls=new OrbitControls(camera,renderer.domElement);
-controls.maxPolarAngle=Math.PI*.49; controls.minDistance=1.2; controls.maxDistance=80;
+controls.maxPolarAngle=Math.PI*.49; controls.minDistance=.10; controls.maxDistance=80;
 controls.enableDamping=true;controls.dampingFactor=.08;controls.rotateSpeed=.45;controls.zoomSpeed=.55;controls.panSpeed=.55;controls.screenSpacePanning=false;
 scene.add(new THREE.AmbientLight(0xffffff,.85));
 const sun=new THREE.DirectionalLight(0xffffff,1.8); sun.position.set(18,30,12); scene.add(sun);
@@ -63,15 +63,15 @@ async function init(){
   for(const r of data.roads){const w=r.w/2,c=['secondary','tertiary'].includes(r.c)?cMain:cAsf;
    for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L*w,nz=dx/L*w;
     const q=[[a[0]+nx,a[1]+nz],[a[0]-nx,a[1]-nz],[b[0]-nx,b[1]-nz],[b[0]+nx,b[1]+nz]]
-      .map(p=>[p[0]*S,groundY(p[0],p[1])+.045+(r.bridge?.12:0),p[1]*S]);
+      .map(p=>[p[0]*S,groundY(p[0],p[1])+.002+(r.bridge?.06:0),p[1]*S]);
     tri(pos,q[0],q[1],q[2]);tri(pos,q[0],q[2],q[3]);
     for(let k=0;k<6;k++)col.push(c.r,c.g,c.b);}
    // Uniones limpias: disco de asfalto en cada vértice (sin huecos en curvas/rotondas)
-   for(const p of r.pts){const cy=groundY(p[0],p[1])+.047+(r.bridge?.12:0),SEG=10;
+   for(const p of r.pts){const cy=groundY(p[0],p[1])+.0022+(r.bridge?.06:0),SEG=10;
     for(let k=0;k<SEG;k++){const a1=k/SEG*6.283,a2=(k+1)/SEG*6.283;
      tri(pos,[p[0]*S,cy,p[1]*S],[(p[0]+Math.cos(a1)*w)*S,cy,(p[1]+Math.sin(a1)*w)*S],[(p[0]+Math.cos(a2)*w)*S,cy,(p[1]+Math.sin(a2)*w)*S]);
      for(let j=0;j<3;j++)col.push(c.r,c.g,c.b);}}}
-  layers.calles.add(new THREE.Mesh(merged(pos,col),new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})));}
+  layers.calles.add(new THREE.Mesh(merged(pos,col),new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})));}
  // Edificios extruidos fusionados (1 draw call)
  {const pos=[],col=[],pal=[0xe8e0d0,0xded2bd,0xf0e7d6,0xd8c9ae,0xe2c9b8].map(h=>new THREE.Color(h));
   data.buildings.forEach((b,bi)=>{const c=pal[bi%pal.length],pts=b.pts;
@@ -95,7 +95,7 @@ async function init(){
     .map(pt=>[pt[0]*S,groundY(pt[0],pt[1])+y,pt[1]*S]);
    tri(pos,q[0],q[1],q[2]);tri(pos,q[0],q[2],q[3]);for(let k=0;k<6;k++)col.push(c.r,c.g,c.b);};
   for(const r of data.roads){const total=(r.lf||0)+(r.lb||0); if(!total||r.c==='service')continue;
-   const lane=r.w/total, y=.058+(r.bridge?.12:0);
+   const lane=r.w/total, y=.0032+(r.bridge?.06:0);
    for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]); if(L<4)continue;
     quad(a,b,-r.w/2+.25,.09,white,y); quad(a,b,r.w/2-.25,.09,white,y);
     for(let k=1;k<total;k++){const off=-r.w/2+k*lane, center=(k===r.lb&&r.lb>0&&r.lf>0);
@@ -109,8 +109,11 @@ async function init(){
    }}
   // Cebras en pasos OSM (muestreo visual: franjas cortas)
   for(const sg of (data.signs||[]).filter(x=>x.k==='crossing')){
-   for(let k=-2;k<=2;k++)quad([sg.x+k*1.4-0.5,sg.z-2],[sg.x+k*1.4+0.5,sg.z+2],0,.45,white,.06);}
-  layers.senalizacion.add(new THREE.Mesh(merged(pos,col),new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide})));}
+   let best=null,bd=1e9;for(const r of data.roads)for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1],dx=b[0]-a[0],dz=b[1]-a[1],L2=dx*dx+dz*dz||1;let t=((sg.x-a[0])*dx+(sg.z-a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));const d=Math.hypot(sg.x-(a[0]+dx*t),sg.z-(a[1]+dz*t));if(d<bd){bd=d;best={a,b,w:r.w};}}
+   if(!best||bd>18)continue;const dx=best.b[0]-best.a[0],dz=best.b[1]-best.a[1],L=Math.hypot(dx,dz)||1,ux=dx/L,uz=dz/L;
+   for(let off=-best.w/2+.7;off<best.w/2-.4;off+=1.35)
+    quad([sg.x-ux*1.6,sg.z-uz*1.6],[sg.x+ux*1.6,sg.z+uz*1.6],off,.32,white,.0034);}
+  layers.senalizacion.add(new THREE.Mesh(merged(pos,col),new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3})));}
  // Vertical básica + semáforos por acceso: postes instanciados, discos stop/ceda, cabezales
  {const signs=(data.signs||[]).filter(x=>['stop','give_way'].includes(x.k));
   const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0006,.0006,.028,5),new THREE.MeshLambertMaterial({color:0x777777}),Math.max(1,signs.length+data.signals.length));
@@ -170,7 +173,7 @@ function setDrive(on){driving=on;controls.enabled=!on;
  document.getElementById('vDrive').textContent=on?'🗺 Ciudad':'🚗 Conducir';
  if(on){const b=P.yaw+Math.PI;camPos.set((P.x+Math.sin(b)*10)*S,groundY(P.x,P.z)+M(4),(P.z+Math.cos(b)*10)*S);}}
 document.getElementById('vDrive').onclick=()=>setDrive(!driving);
-document.getElementById('vIso').onclick=()=>{setDrive(false);camera.position.set(0,30,34);controls.target.set(0,0,0);};
+document.getElementById('vIso').onclick=()=>{setDrive(false);camera.position.set(-.4,1.4,3.4);controls.target.set(0,0,0);};
 document.getElementById('vTop').onclick=()=>{setDrive(false);camera.position.set(0,55,.01);controls.target.set(0,0,0);};
 let night=false;
 document.getElementById('vNight').onclick=e=>{night=!night;e.target.classList.toggle('on',night);
@@ -235,7 +238,7 @@ function stepCar(dt){
  // Transferencia de peso visual: cabecea al acelerar/frenar, balancea al girar
  P.pitch+=((-P.acc*.012)-P.pitch)*Math.min(1,dt*5);
  P.roll+=((lat*.010)-P.roll)*Math.min(1,dt*5);
- car.position.set(P.x*S,groundY(P.x,P.z)+.045,P.z*S);
+ car.position.set(P.x*S,groundY(P.x,P.z)+.004,P.z*S);
  car.rotation.set(P.pitch,P.yaw,P.roll,'YXZ');
  for(const pv of frontPivots)pv.rotation.y=P.steer;
  for(const w of wheels)w.rotation.x+=P.v/.33*dt;
@@ -255,7 +258,58 @@ function stepCar(dt){
    controls.target.add(delta);camera.position.add(delta);}}
 }
 
+// ===== Simulacro Creu de Palau + tráfico antihorario + intermitentes =====
+const SIM={on:false,entered:false,done:false,ceda:null,ind:false,indUsed:false,maxV:0,innerOK:0,innerN:0,outerOK:0,outerN:0,minApproach:99,prevTheta:0,progress:0};
+let indicator=0; const indLamps=[];
+for(const sx of[-1,1])for(const zz of[2.45,-2.3]){const l=new THREE.Mesh(new THREE.BoxGeometry(M(.22),M(.16),M(.07)),new THREE.MeshBasicMaterial({color:0x442200}));l.position.set(sx*M(.82),M(.62),M(zz));car.add(l);indLamps.push({l,sx});}
+for(const b of document.querySelectorAll('#indicators button'))b.onclick=()=>{const v=+b.dataset.i;indicator=(indicator===v?0:v);
+ document.querySelectorAll('#indicators button').forEach(x=>x.classList.toggle('on',+x.dataset.i===indicator));};
+const traffic=[];
+{const cols=[0x2f6fd0,0xf2f2f2,0x888888,0x2e9e5b,0xff8c1a,0x7a4fd0];
+ for(let i=0;i<6;i++){const g=new THREE.Group();
+  const bd=new THREE.Mesh(new THREE.BoxGeometry(M(1.8),M(.6),M(4.4)),new THREE.MeshLambertMaterial({color:cols[i]}));bd.position.y=M(.58);g.add(bd);
+  const cb=new THREE.Mesh(new THREE.BoxGeometry(M(1.6),M(.55),M(2)),new THREE.MeshLambertMaterial({color:0x22303a}));cb.position.y=M(1.1);g.add(cb);
+  g.visible=false;scene.add(g);
+  traffic.push({g,theta:i*1.05+.4,r:i%2?13.2:10.6,v:4.2+(i%3)*.8});}}
+const CX=72,CZ=1197;
+function startSim(){Object.assign(SIM,{on:true,entered:false,done:false,ceda:null,indUsed:false,maxV:0,innerOK:0,innerN:0,outerOK:0,outerN:0,minApproach:99,progress:0});
+ P.x=150;P.z=1194;P.yaw=-Math.PI/2;P.v=0;P.steer=0;gearSel='D';
+ document.querySelectorAll('#prnd button').forEach(x=>x.classList.toggle('on',x.dataset.g==='D'));document.getElementById('gear').textContent='D';
+ traffic.forEach((t,i)=>{t.theta=.6+i*1.05;t.g.visible=true;});
+ setDrive(false);closeCityCam();
+ const el=document.getElementById('sim');el.style.display='block';
+ el.innerHTML='<b>🎯 Simulacro Creu de Palau</b><br>Entra por el este (Lluís Pericot) y sal por la <b>3ª salida sur</b> (Pujada de la Creu de Palau). Ceda, carril interior, intermitente derecho al salir y máx. 30 km/h.';}
+document.getElementById('vSim').onclick=startSim;
+function stepSim(dt){
+ const blink=(performance.now()%900)<480;
+ for(const {l,sx} of indLamps)l.material.color.set(indicator===sx&&blink?0xffa500:0x442200);
+ if(!SIM.on)return;
+ for(const t of traffic){t.theta-=t.v/t.r*dt;
+  const x=CX+Math.cos(t.theta)*t.r,z=CZ+Math.sin(t.theta)*t.r;
+  t.g.position.set(x*S,groundY(x,z)+.004,z*S);
+  t.g.rotation.y=Math.atan2(Math.sin(t.theta),-Math.cos(t.theta));}
+ if(SIM.done)return;
+ const kmh=Math.abs(P.v)*3.6;SIM.maxV=Math.max(SIM.maxV,kmh);
+ const dx=P.x-CX,dz=P.z-CZ,r=Math.hypot(dx,dz);
+ if(!SIM.entered&&P.x>92&&P.x<140&&Math.abs(P.z-CZ)<12)SIM.minApproach=Math.min(SIM.minApproach,kmh);
+ if(!SIM.entered&&r<17){SIM.entered=true;SIM.prevTheta=Math.atan2(dz,dx);
+  const near=traffic.some(t=>Math.hypot(CX+Math.cos(t.theta)*t.r-89,CZ+Math.sin(t.theta)*t.r-CZ)<13);
+  SIM.ceda=!near||SIM.minApproach<11||kmh<12;}
+ if(SIM.entered&&r<22){const th=Math.atan2(dz,dx);let d=th-SIM.prevTheta;
+  while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;
+  SIM.progress+=-d;SIM.prevTheta=th;
+  if(SIM.progress<Math.PI*.95){SIM.innerN++;if(r<12.6)SIM.innerOK++;}
+  else if(SIM.progress<Math.PI*1.55){SIM.outerN++;if(r>11.2)SIM.outerOK++;}
+  if(SIM.progress>Math.PI*.9&&indicator===1)SIM.indUsed=true;}
+ if(SIM.entered&&P.z>1245&&Math.abs(P.x-CX)<16){SIM.done=true;
+  const lane=(SIM.innerN?SIM.innerOK/SIM.innerN:0)>.55&&(SIM.outerN?SIM.outerOK/SIM.outerN:0)>.45;
+  const rows=[['Ceda el paso al entrar',SIM.ceda],['Carril interior → exterior',lane],['Intermitente derecho al salir',SIM.indUsed],['Velocidad máx. 30 km/h ('+Math.round(SIM.maxV)+')',SIM.maxV<=33]];
+  const pts=rows.filter(r=>r[1]).length;
+  document.getElementById('sim').innerHTML='<b>'+(pts===4?'✅ APTO':'⚠️ NO APTO')+' · '+pts+'/4</b><br>'+rows.map(r=>(r[1]?'✅ ':'❌ ')+r[0]).join('<br>')+'<br><small>Toca 🎯 Simulacro para repetir.</small>';}
+}
+
+closeCityCam();
 init().catch(e=>{const b=document.getElementById('err');b.style.display='block';b.textContent='Error: '+e.message+' (sirve por http/GitHub Pages)';});
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 let lastT=performance.now();
-renderer.setAnimationLoop(()=>{const now=performance.now(),dt=Math.min(.05,(now-lastT)/1000);lastT=now;stepCar(dt);if(!driving)controls.update();renderer.render(scene,camera);});
+renderer.setAnimationLoop(()=>{const now=performance.now(),dt=Math.min(.05,(now-lastT)/1000);lastT=now;stepCar(dt);stepSim(dt);if(!driving)controls.update();renderer.render(scene,camera);});

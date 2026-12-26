@@ -40,6 +40,10 @@ button.on{background:var(--acc);color:#1a1600;border-color:var(--acc);font-weigh
 #hud{right:10px;bottom:126px}
 #dial{width:86px;height:86px;margin:auto;border-radius:50%;border:4px solid #3a6350;display:grid;place-items:center;background:radial-gradient(circle,#1d3d30 58%,transparent 59%)}
 #pedals button:active{filter:brightness(1.5)}
+#sim{display:none;left:50%;transform:translateX(-50%);top:104px;width:min(430px,calc(100vw - 20px));padding:10px 14px;font-size:13px;line-height:1.5;z-index:8}
+#indicators{position:fixed;left:18px;bottom:158px;z-index:7;display:flex;gap:8px}
+#indicators button{width:52px;height:42px;font-size:20px;background:rgba(16,35,28,.85)}
+#indicators button.on{background:#ffa500;color:#1a1600}
 @media(max-width:720px){
 #info{display:none}
 #head{top:8px;left:8px;right:8px;max-width:none;padding:8px 12px}
@@ -64,12 +68,12 @@ button.on{background:var(--acc);color:#1a1600;border-color:var(--acc);font-weigh
   <button id="vIso" class="on">Isométrica</button>
   <button id="vTop">Planta</button>
   <button id="vNight">Noche</button>
-  <button id="vDrive">🚗 Conducir</button>
+  <button id="vDrive">🚗 Conducir</button><button id="vSim">🎯 Simulacro</button>
 </nav>
 <details class="panel" id="layers" aria-label="Capas" open><summary><b>Capas</b></summary><div id="layerList"></div></details>
 <aside class="panel" id="info"><h2>Piloto Girona</h2><div>Calles, edificios y relieve reales. Grafo DGT en data/grafo.json.</div></aside>
 <div id="hud" class="panel on"><div id="dial"><div><div id="speed">0</div><small>km/h</small></div></div><small>Marcha <b id="gear">D</b></small><div id="steerbar"><i id="steerdot"></i></div></div>
-<div id="cockpit"><div id="wheel" aria-label="Volante"><i></i></div><div id="pedals"><div id="prnd"><button data-g="P">P</button><button data-g="R">R</button><button data-g="N">N</button><button data-g="D" class="on">D</button></div><button data-k="brake">FRENO</button><button data-k="gas" class="gas">GAS</button></div></div>
+<div id="sim" class="panel"></div><div id="indicators"><button data-i="-1">◀</button><button data-i="1">▶</button></div><div id="cockpit"><div id="wheel" aria-label="Volante"><i></i></div><div id="pedals"><div id="prnd"><button data-g="P">P</button><button data-g="R">R</button><button data-g="N">N</button><button data-g="D" class="on">D</button></div><button data-k="brake">FRENO</button><button data-k="gas" class="gas">GAS</button></div></div>
 <div id="err" role="alert"></div>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 <script>if(innerWidth<=720)document.getElementById('layers').open=false;</script>
