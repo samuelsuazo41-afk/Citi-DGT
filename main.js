@@ -14,9 +14,9 @@ const controls=new OrbitControls(camera,renderer.domElement);
 controls.maxPolarAngle=Math.PI*.49; controls.minDistance=3; controls.maxDistance=80;
 scene.add(new THREE.AmbientLight(0xffffff,.85));
 const sun=new THREE.DirectionalLight(0xffffff,1.8); sun.position.set(18,30,12); scene.add(sun);
-const layers={}; for(const id of ['terreno','agua','verde','calles','edificios','semaforos']){layers[id]=new THREE.Group();scene.add(layers[id]);}
+const layers={}; for(const id of ['terreno','agua','verde','calles','senalizacion','vertical','edificios','semaforos']){layers[id]=new THREE.Group();scene.add(layers[id]);}
 const layerList=document.getElementById('layerList');
-for(const [id,label] of [['terreno','Terreno/relieve'],['agua','Ríos'],['verde','Verde'],['calles','Calles'],['edificios','Edificios'],['semaforos','Semáforos']]){
+for(const [id,label] of [['terreno','Terreno/relieve'],['agua','Ríos'],['verde','Verde'],['calles','Calles'],['senalizacion','Señalización horizontal'],['vertical','Señalización vertical'],['edificios','Edificios'],['semaforos','Semáforos']]){
  const row=document.createElement('label'); row.innerHTML=`<input type="checkbox" checked> ${label}`;
  row.querySelector('input').onchange=e=>layers[id].visible=e.target.checked; layerList.appendChild(row);}
 let relief=null;
@@ -77,13 +77,53 @@ async function init(){
     tri(pos,base[i],base[j],top[j]);tri(pos,base[i],top[j],top[i]);
     for(let k=0;k<6;k++)col.push(c.r*.92,c.g*.92,c.b*.92);}});
   layers.edificios.add(new THREE.Mesh(merged(pos,col),new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,flatShading:true})));}
- // Semáforos instanciados
+
+ // Señalización horizontal procedural: bordes, separadores y centro según lf/lb
+ {const pos=[],col=[],white=new THREE.Color(0xf4f4ee),yellow=new THREE.Color(0xffc928);
+  const quad=(a,b,off,half,c,y)=>{const dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L,nz=dx/L;
+   const q=[[a[0]+nx*(off-half),a[1]+nz*(off-half)],[a[0]+nx*(off+half),a[1]+nz*(off+half)],[b[0]+nx*(off+half),b[1]+nz*(off+half)],[b[0]+nx*(off-half),b[1]+nz*(off-half)]]
+    .map(pt=>[pt[0]*S,groundY(pt[0],pt[1])+y,pt[1]*S]);
+   tri(pos,q[0],q[1],q[2]);tri(pos,q[0],q[2],q[3]);for(let k=0;k<6;k++)col.push(c.r,c.g,c.b);};
+  for(const r of data.roads){const total=(r.lf||0)+(r.lb||0); if(!total||r.c==='service')continue;
+   const lane=r.w/total, y=.058+(r.bridge?.12:0);
+   for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]); if(L<4)continue;
+    quad(a,b,-r.w/2+.25,.09,white,y); quad(a,b,r.w/2-.25,.09,white,y);
+    for(let k=1;k<total;k++){const off=-r.w/2+k*lane, center=(k===r.lb&&r.lb>0&&r.lf>0);
+     if(center){ // línea central continua amarilla suave en 2+2, discontinua blanca en 1+1
+       if(total>=4)quad(a,b,off,.10,yellow,y);
+       else for(let d=0;d<L;d+=6){const t0=d/L,t1=Math.min(1,(d+3)/L);
+         quad([a[0]+(b[0]-a[0])*t0,a[1]+(b[1]-a[1])*t0],[a[0]+(b[0]-a[0])*t1,a[1]+(b[1]-a[1])*t1],off,.09,white,y);}
+     } else for(let d=0;d<L;d+=6){const t0=d/L,t1=Math.min(1,(d+3)/L);
+       quad([a[0]+(b[0]-a[0])*t0,a[1]+(b[1]-a[1])*t0],[a[0]+(b[0]-a[0])*t1,a[1]+(b[1]-a[1])*t1],off,.08,white,y);}
+    }
+   }}
+  // Cebras en pasos OSM (muestreo visual: franjas cortas)
+  for(const sg of (data.signs||[]).filter(x=>x.k==='crossing')){
+   for(let k=-2;k<=2;k++)quad([sg.x+k*1.4-0.5,sg.z-2],[sg.x+k*1.4+0.5,sg.z+2],0,.45,white,.06);}
+  layers.senalizacion.add(new THREE.Mesh(merged(pos,col),new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide})));}
+ // Vertical básica + semáforos por acceso: postes instanciados, discos stop/ceda, cabezales
+ {const signs=(data.signs||[]).filter(x=>['stop','give_way'].includes(x.k));
+  const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.035,.035,.55,5),new THREE.MeshLambertMaterial({color:0x777777}),Math.max(1,signs.length+data.signals.length));
+  const disc=new THREE.InstancedMesh(new THREE.CylinderGeometry(.22,.22,.04,8),new THREE.MeshBasicMaterial({color:0xd92323}),Math.max(1,signs.length));
+  const head=new THREE.InstancedMesh(new THREE.BoxGeometry(.22,.55,.18),new THREE.MeshLambertMaterial({color:0x222222}),Math.max(1,data.signals.length));
+  const lamp=new THREE.InstancedMesh(new THREE.SphereGeometry(.07,8,6),new THREE.MeshBasicMaterial({color:0xff3b30}),Math.max(1,data.signals.length));
+  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(Math.PI/2,0,0);q.setFromEuler(e);
+  signs.forEach((sg,i)=>{const y=groundY(sg.x,sg.z);
+   m.compose(new THREE.Vector3(sg.x*S,y+.27,sg.z*S),new THREE.Quaternion(),new THREE.Vector3(1,1,1));pole.setMatrixAt(i,m);
+   m.compose(new THREE.Vector3(sg.x*S,y+.62,sg.z*S),q,new THREE.Vector3(1,1,1));disc.setMatrixAt(i,m);});
+  data.signals.forEach((pt,i)=>{const y=groundY(pt[0],pt[1]),idx=signs.length+i;
+   m.compose(new THREE.Vector3(pt[0]*S,y+.27,pt[1]*S),new THREE.Quaternion(),new THREE.Vector3(1,1,1));pole.setMatrixAt(idx,m);
+   m.compose(new THREE.Vector3(pt[0]*S,y+.72,pt[1]*S),new THREE.Quaternion(),new THREE.Vector3(1,1,1));head.setMatrixAt(i,m);
+   m.compose(new THREE.Vector3(pt[0]*S,y+.88,pt[1]*S),new THREE.Quaternion(),new THREE.Vector3(1,1,1));lamp.setMatrixAt(i,m);});
+  layers.vertical.add(pole,disc); layers.semaforos.add(head,lamp);}
+ // Semáforos (marcador heredado sustituido por cabezales)
+ if(false)
  {const inst=new THREE.InstancedMesh(new THREE.SphereGeometry(.07,8,6),new THREE.MeshBasicMaterial({color:0xffc928}),data.signals.length);
   const m=new THREE.Matrix4();
   data.signals.forEach((p,i)=>{m.setPosition(p[0]*S,groundY(p[0],p[1])+.35,p[1]*S);inst.setMatrixAt(i,m);});
   layers.semaforos.add(inst);}
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos de calle · ${data.signals.length} semáforos · relieve 62–178 m`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles por sentido · ${data.signals.length} semáforos · coche 4,5×1,8 m`;
 }
 init().catch(e=>{const b=document.getElementById('err');b.style.display='block';b.textContent='Error: '+e.message+' (sirve por http/GitHub Pages)';});
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
