@@ -288,11 +288,31 @@ async function init(){
   // profundidad dentro de la envolvente de alguna calzada (<=0 = en acera)
   const depthAt=(x,z)=>{let m=-1e9;
    for(const sg of nearSegs(x,z))m=Math.max(m,sg.r.w/2-.2-segDist(x,z,sg));return m;};
-  // desplaza el poste (atrás / más a la acera) hasta salir de toda calzada
-  const clearOfRoad=(x,z,hx,hz,side)=>{let bx=x,bz=z,bd=depthAt(x,z),bc=0;
-   for(const back of[0,1.5,3,4.5,6,8,10,13,16])for(const extra of[0,.7,1.4,2.1,2.8]){
-    const cx=x-hx*back-hz*side*extra,cz=z-hz*back+hx*side*extra,dep=depthAt(cx,cz),cost=back+extra*2;
-    if(dep<bd-.01||(Math.abs(dep-bd)<=.01&&cost<bc)){bx=cx;bz=cz;bd=dep;bc=cost;}}
+  // huella de edificios: ningún poste corregido puede quedar dentro
+  const bGrid=new Map();
+  for(const b of data.buildings){const xs=b.pts.map(q=>q[0]),zs=b.pts.map(q=>q[1]);
+   const bb={pts:b.pts,x0:Math.min(...xs),x1:Math.max(...xs),z0:Math.min(...zs),z1:Math.max(...zs)};
+   for(let gx=Math.floor(bb.x0/CELL);gx<=Math.floor(bb.x1/CELL);gx++)
+    for(let gz=Math.floor(bb.z0/CELL);gz<=Math.floor(bb.z1/CELL);gz++){
+     const key=gx+','+gz;if(!bGrid.has(key))bGrid.set(key,[]);bGrid.get(key).push(bb);}}
+  const inBuilding=(x,z)=>{for(const b of (bGrid.get(Math.floor(x/CELL)+','+Math.floor(z/CELL))||[])){
+    if(x<b.x0||x>b.x1||z<b.z0||z>b.z1)continue;let inside=false;const pts=b.pts;
+    for(let i=0,j=pts.length-1;i<pts.length;j=i++){const xi=pts[i][0],zi=pts[i][1],xj=pts[j][0],zj=pts[j][1];
+     if(((zi>z)!==(zj>z))&&(x<(xj-xi)*(z-zi)/((zj-zi)||1e-9)+xi))inside=!inside;}
+    if(inside)return true;}return false;};
+  const postBad=(x,z)=>depthAt(x,z)>0||inBuilding(x,z);
+  // Solo se mueven los postes auditados (en calzada/margen o en edificio):
+  // se busca la esquina de acera libre más cercana; el resto queda intacto.
+  const clearOfRoad=(x,z,hx,hz,side)=>{if(!postBad(x,z))return[x,z];
+   let bx=x,bz=z,bs=1e9;
+   for(const back of[0,1,2,3,4.5,6,8,10,13,16,20,25,30,40])for(const extra of[0,.7,1.4,2.1,2.8,3.5,4.2,5,6.5,8])
+    for(const lat of[0,-.7,-1.4]){
+    const cx=x-hx*back-hz*side*(extra+lat),cz=z-hz*back+hx*side*(extra+lat);
+    const score=(postBad(cx,cz)?1000+Math.max(0,depthAt(cx,cz))+(inBuilding(cx,cz)?50:0):0)+back+extra*2+Math.abs(lat)*3;
+    if(score<bs){bx=cx;bz=cz;bs=score;}}
+   if(postBad(bx,bz))for(let r=1;r<=18;r+=1)for(let a=0;a<24;a++){
+    const cx=x+Math.cos(a/24*6.283)*r,cz=z+Math.sin(a/24*6.283)*r;
+    if(!postBad(cx,cz))return[cx,cz];}
    return[bx,bz];};
   // acceso de cada semáforo: segmento de calle más cercano, proyectado al eje
   const items=sig.map((p,i)=>{
@@ -330,7 +350,10 @@ async function init(){
   for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){let n=0;
    while(Math.hypot(items[i].poleX-items[j].poleX,items[i].poleZ-items[j].poleZ)<1.5&&n<4){
     items[j].poleX+=-items[j].hx*2.4-items[j].hz*.8;
-    items[j].poleZ+=-items[j].hz*2.4+items[j].hx*.8;n++;}}
+    items[j].poleZ+=-items[j].hz*2.4+items[j].hx*.8;n++;}
+   if(postBad(items[j].poleX,items[j].poleZ)){
+    const q=clearOfRoad(items[j].poleX,items[j].poleZ,items[j].hx,items[j].hz,1);
+    items[j].poleX=q[0];items[j].poleZ=q[1];}}
   for(const cl of clusters){ // eje dominante y reparto en 2 fases compatibles
    let sx=0,sy=0;for(const i of cl.idxs){sx+=Math.cos(2*items[i].axis);sy+=Math.sin(2*items[i].axis);}
    const dom=Math.atan2(sy,sx)/2;
@@ -383,11 +406,17 @@ async function init(){
     for(const side of[-1,1]){const nx=-best.uz,nz=best.ux,lat=best.r.w/2+.65;
      const ex=qx+nx*side*lat+best.ux*sign*1.9,ez=qz+nz*side*lat+best.uz*sign*1.9;
      // despejar de cualquier calzada moviéndose por la acera (ambos sentidos)
-     let bx=ex,bz=ez,bdep=depthAt(ex,ez);
-     for(const back of[0,1.2,2.4,3.6,5,7,9,12])for(const extra of[0,.7,1.4,2.1,2.8,3.5,4.2])
-      for(const dir of[1,-1]){const cx=ex+best.ux*dir*back+nx*side*extra,
-       cz=ez+best.uz*dir*back+nz*side*extra,dep=depthAt(cx,cz);
-       if(dep<bdep-.01){bx=cx;bz=cz;bdep=dep;}}
+     let bx=ex,bz=ez;
+     if(postBad(ex,ez)){let bs=1e9;
+      for(const back of[0,1.2,2.4,3.6,5,7,9,12,16,20,25,30,40])for(const extra of[0,.7,1.4,2.1,2.8,3.5,4.2,5,6.5,8])
+       for(const dir of[1,-1])for(const lat of[0,-.7,-1.4]){
+        const cx=ex+best.ux*dir*back+nx*side*(extra+lat),
+         cz=ez+best.uz*dir*back+nz*side*(extra+lat);
+        const score=(postBad(cx,cz)?1000+Math.max(0,depthAt(cx,cz))+(inBuilding(cx,cz)?50:0):0)+back+extra*2+Math.abs(lat)*3;
+        if(score<bs){bx=cx;bz=cz;bs=score;}}
+      if(postBad(bx,bz))for(let r=1;r<=18;r+=1)for(let a=0;a<24;a++){
+       const cx=ex+Math.cos(a/24*6.283)*r,cz=ez+Math.sin(a/24*6.283)*r;
+       if(!postBad(cx,cz)){bx=cx;bz=cz;r=99;break;}}}
      pedItems.push({x:bx,z:bz,cl,phase:1-items[ni].phase,
       fx:-nx*side,fz:-nz*side});}}} // mira a través del paso
   const pedPole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0006,.0006,.024,5),new THREE.MeshLambertMaterial({color:0x3c4147}),Math.max(1,pedItems.length));
