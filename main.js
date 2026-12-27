@@ -764,22 +764,40 @@ const M=m=>m*S;
  cabinMesh=new THREE.Group(); car.add(cabinMesh);
  const glassM=new THREE.MeshLambertMaterial({color:0x9fd3e8,transparent:true,opacity:.38,depthWrite:false,side:THREE.DoubleSide});
  const blackM=new THREE.MeshLambertMaterial({color:0x111417});
- const roof=new THREE.Mesh(new THREE.BoxGeometry(M(1.56),M(.08),M(1.42)),blackM);
- roof.position.set(0,M(1.34),M(-.28)); cabinMesh.add(roof);
- const windshield=new THREE.Mesh(new THREE.BoxGeometry(M(1.52),M(.58),M(.035)),glassM);
- windshield.position.set(0,M(1.07),M(.68)); windshield.rotation.x=-.48; cabinMesh.add(windshield);
- const rearGlass=new THREE.Mesh(new THREE.BoxGeometry(M(1.52),M(.54),M(.035)),glassM);
- rearGlass.position.set(0,M(1.07),M(-1.08)); rearGlass.rotation.x=.42; cabinMesh.add(rearGlass);
+ // Cristales a ras de la cabina (sin esquinas sobresalientes): parabrisas y
+ // luneta trapezoidales y laterales poligonales siguiendo la inclinación de
+ // los pilares, cerrando justo contra el techo negro.
+ const roof=new THREE.Mesh(new THREE.BoxGeometry(M(1.48),M(.08),M(1.39)),blackM);
+ roof.position.set(0,M(1.34),M(-.265)); cabinMesh.add(roof);
+ const trapGlass=(wBot,wTop,h)=>{const g=new THREE.BufferGeometry();
+  const v=[-wBot/2,-h/2,0, wBot/2,-h/2,0, wTop/2,h/2,0, -wBot/2,-h/2,0, wTop/2,h/2,0, -wTop/2,h/2,0];
+  g.setAttribute('position',new THREE.Float32BufferAttribute(v.map(x=>M(x)),3));g.computeVertexNormals();
+  return new THREE.Mesh(g,glassM);};
+ const windshield=trapGlass(1.52,1.42,.59);
+ windshield.position.set(0,M(1.07),M(.615)); windshield.rotation.x=-.675; cabinMesh.add(windshield);
+ const rearGlass=trapGlass(1.52,1.42,.50);
+ rearGlass.position.set(0,M(1.07),M(-1.06)); rearGlass.rotation.x=.41; cabinMesh.add(rearGlass);
  for(const sx of[-1,1]){
-  const sideGlass=new THREE.Mesh(new THREE.BoxGeometry(M(.035),M(.46),M(1.86)),glassM);
-  sideGlass.position.set(sx*M(.79),M(1.07),M(-.16)); cabinMesh.add(sideGlass);
-  // Pilares negros: delantero inclinado, central y trasero.
+  // Lateral: [z,y] frente-abajo, frente-arriba (bajo el techo), atrás-arriba, atrás-abajo
+  const pts=[[0.80,0.84],[0.43,1.30],[-0.96,1.30],[-1.16,0.84]];
+  const g=new THREE.BufferGeometry(),v=[];
+  for(const i of[0,1,2,0,2,3])v.push(sx*M(.79),M(pts[i][1]),M(pts[i][0]));
+  g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();
+  cabinMesh.add(new THREE.Mesh(g,glassM));
   const aPillar=new THREE.Mesh(new THREE.BoxGeometry(M(.07),M(.62),M(.07)),blackM);
-  aPillar.position.set(sx*M(.78),M(1.08),M(.66)); aPillar.rotation.x=-.48; cabinMesh.add(aPillar);
-  const bPillar=new THREE.Mesh(new THREE.BoxGeometry(M(.06),M(.52),M(.07)),blackM);
-  bPillar.position.set(sx*M(.79),M(1.08),M(-.18)); cabinMesh.add(bPillar);
-  const cPillar=new THREE.Mesh(new THREE.BoxGeometry(M(.07),M(.58),M(.07)),blackM);
-  cPillar.position.set(sx*M(.78),M(1.08),M(-1.06)); cPillar.rotation.x=.42; cabinMesh.add(cPillar);}
+  aPillar.position.set(sx*M(.76),M(1.07),M(.615)); aPillar.rotation.x=-.675; cabinMesh.add(aPillar);
+  const bPillar=new THREE.Mesh(new THREE.BoxGeometry(M(.06),M(.48),M(.07)),blackM);
+  bPillar.position.set(sx*M(.79),M(1.07),M(-.18)); cabinMesh.add(bPillar);
+  const cPillar=new THREE.Mesh(new THREE.BoxGeometry(M(.07),M(.54),M(.07)),blackM);
+  cPillar.position.set(sx*M(.76),M(1.07),M(-1.06)); cPillar.rotation.x=.41; cabinMesh.add(cPillar);
+  // Retrovisor lateral: brazo + carcasa + espejo mirando al conductor
+  const stalk=new THREE.Mesh(new THREE.BoxGeometry(M(.16),M(.035),M(.035)),blackM);
+  stalk.position.set(sx*M(.88),M(1.00),M(.66)); cabinMesh.add(stalk);
+  const housing=new THREE.Mesh(new THREE.BoxGeometry(M(.07),M(.15),M(.24)),blackM);
+  housing.position.set(sx*M(.99),M(1.02),M(.66)); cabinMesh.add(housing);
+  const mGlass=new THREE.Mesh(new THREE.PlaneGeometry(M(.20),M(.12)),
+   new THREE.MeshBasicMaterial({color:0xbfe3f2,side:THREE.DoubleSide}));
+  mGlass.position.set(sx*M(.99),M(1.02),M(.535)); mGlass.rotation.y=Math.PI; cabinMesh.add(mGlass);}
  const lightG=new THREE.BoxGeometry(M(.34),M(.14),M(.06));
  for(const sx of[-1,1]){const hl=new THREE.Mesh(lightG,new THREE.MeshBasicMaterial({color:0xfff2b0}));
   hl.position.set(sx*M(.58),M(.58),M(2.42));car.add(hl);
@@ -795,27 +813,60 @@ const wheels=[],frontPivots=[],wheelPivots=[];
   const spin=new THREE.Group(); pivot.add(spin);
   const w=new THREE.Mesh(wg,wm); w.rotation.z=Math.PI/2; spin.add(w);
   const h=new THREE.Mesh(hub,hm); h.rotation.z=Math.PI/2; spin.add(h);
-  wheels.push(spin); wheelPivots.push({pivot,sx,sz}); if(front)frontPivots.push(pivot);}}
+  wheels.push(spin); wheelPivots.push({pivot,sx:sx*.82,sz}); if(front)frontPivots.push(pivot);}}
 
 // Interior primera persona: asientos delanteros, salpicadero, volante, pilares, espejo
-const interior=new THREE.Group(); interior.visible=false; car.add(interior); let fpWheel=null;
-{const dark=new THREE.MeshLambertMaterial({color:0x252a2e}),seatM=new THREE.MeshLambertMaterial({color:0x3a4148}),trim=new THREE.MeshLambertMaterial({color:0x171b1e});
- const dash=new THREE.Mesh(new THREE.BoxGeometry(M(1.66),M(.28),M(.42)),dark);dash.position.set(0,M(.92),M(.78));interior.add(dash);
- const dashTop=new THREE.Mesh(new THREE.BoxGeometry(M(1.66),M(.06),M(.55)),trim);dashTop.position.set(0,M(1.08),M(.72));interior.add(dashTop);
- const screen=new THREE.Mesh(new THREE.BoxGeometry(M(.34),M(.22),M(.03)),new THREE.MeshBasicMaterial({color:0x9fd3e8}));screen.position.set(M(.08),M(1.02),M(.55));screen.rotation.x=-.18;interior.add(screen);
- for(const sx of[-1,1]){const base=new THREE.Mesh(new THREE.BoxGeometry(M(.56),M(.16),M(.55)),seatM);base.position.set(sx*M(.42),M(.48),M(-.18));interior.add(base);
-  const back=new THREE.Mesh(new THREE.BoxGeometry(M(.56),M(.72),M(.15)),seatM);back.position.set(sx*M(.42),M(.86),M(-.48));back.rotation.x=.12;interior.add(back);
-  const head=new THREE.Mesh(new THREE.BoxGeometry(M(.30),M(.20),M(.12)),seatM);head.position.set(sx*M(.42),M(1.34),M(-.55));interior.add(head);
-  const pillar=new THREE.Mesh(new THREE.BoxGeometry(M(.09),M(.78),M(.09)),trim);pillar.position.set(sx*M(.80),M(1.22),M(.62));pillar.rotation.x=.42;interior.add(pillar);
-  const door=new THREE.Mesh(new THREE.BoxGeometry(M(.08),M(.55),M(1.5)),dark);door.position.set(sx*M(.84),M(.78),M(.05));interior.add(door);}
- const roof=new THREE.Mesh(new THREE.BoxGeometry(M(1.66),M(.07),M(1.35)),trim);roof.position.set(0,M(1.52),M(-.12));interior.add(roof);
- fpWheel=new THREE.Group();fpWheel.position.set(M(-.42),M(.94),M(.48));fpWheel.rotation.x=-.35;interior.add(fpWheel);
- const rim=new THREE.Mesh(new THREE.TorusGeometry(M(.19),M(.025),8,24),trim);fpWheel.add(rim);
- const spoke=new THREE.Mesh(new THREE.BoxGeometry(M(.36),M(.045),M(.03)),trim);fpWheel.add(spoke);
- const spoke2=new THREE.Mesh(new THREE.BoxGeometry(M(.045),M(.20),M(.03)),trim);spoke2.position.y=M(-.09);fpWheel.add(spoke2);
- const mirror=new THREE.Group();mirror.position.set(0,M(1.38),M(.58));interior.add(mirror);
- const mFrame=new THREE.Mesh(new THREE.BoxGeometry(M(.42),M(.13),M(.025)),trim);mirror.add(mFrame);
- const mGlass=new THREE.Mesh(new THREE.PlaneGeometry(M(.38),M(.10)),new THREE.MeshBasicMaterial({color:0xbfe3f2,side:THREE.DoubleSide}));mGlass.position.z=M(-.016);mGlass.rotation.y=Math.PI;mirror.add(mGlass);}
+const interior=new THREE.Group(); car.add(interior); let fpWheel=null; const fpFrame=new THREE.Group(); fpFrame.visible=false; car.add(fpFrame);
+{const dark=new THREE.MeshLambertMaterial({color:0x252a2e}),seatM=new THREE.MeshLambertMaterial({color:0x46525e}),trim=new THREE.MeshLambertMaterial({color:0x171b1e});
+ const box=(parent,w,h,d,mat,x,y,z,rx=0)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(M(w),M(h),M(d)),mat);
+  m.position.set(M(x),M(y),M(z));m.rotation.x=rx;parent.add(m);return m;};
+ // Tablero completo: salpicadero, cuadro de instrumentos, pantalla, salidas
+ // de aire, consola central y palanca. Visible a través del cristal y en
+ // primera persona (donde la cabina de cristal se oculta).
+ box(interior,1.62,.26,.40,dark,0,.90,.76);
+ box(interior,1.62,.05,.52,trim,0,1.05,.70);
+ box(interior,.42,.16,.04,trim,-.42,1.00,.57,-.25); // cuadro frente al conductor
+ for(const dx of[-.52,-.42,-.32]){const dial=new THREE.Mesh(new THREE.CircleGeometry(M(.045),16),
+  new THREE.MeshBasicMaterial({color:0xdfe9ee,side:THREE.DoubleSide}));
+  dial.position.set(M(dx),M(1.01),M(.545));dial.rotation.x=-.25;dial.rotation.y=Math.PI;interior.add(dial);}
+ const screen=box(interior,.34,.22,.03,new THREE.MeshBasicMaterial({color:0x9fd3e8}),.10,1.00,.56,-.18);
+ for(const dx of[-.72,.72])box(interior,.20,.07,.03,trim,dx,.98,.57);
+ box(interior,.34,.30,.85,dark,0,.62,.18); // consola central
+ box(interior,.05,.22,.05,trim,0,.86,.30,.35); // palanca
+ const knob=new THREE.Mesh(new THREE.SphereGeometry(M(.045),10,8),trim);
+ knob.position.set(0,M(.97),M(.26));interior.add(knob);
+ // Asientos delanteros con respaldo, reposacabezas y banqueta trasera
+ for(const sx of[-1,1]){
+  box(interior,.56,.16,.55,seatM,sx*.42,.48,-.18);
+  box(interior,.56,.70,.15,seatM,sx*.42,.84,-.47,.12);
+  box(interior,.30,.20,.12,seatM,sx*.42,1.28,-.54);
+  box(interior,.08,.42,1.35,dark,sx*.82,.72,.02);} // panel de puerta
+ box(interior,1.45,.16,.48,seatM,0,.50,-.92);
+ box(interior,1.45,.55,.14,seatM,0,.82,-1.12,.10);
+ // Volante con aro, radios y buje, frente al asiento izquierdo
+ fpWheel=new THREE.Group();fpWheel.position.set(M(-.42),M(.94),M(.46));fpWheel.rotation.x=-.35;interior.add(fpWheel);
+ fpWheel.add(new THREE.Mesh(new THREE.TorusGeometry(M(.19),M(.025),8,28),trim));
+ box(fpWheel,.36,.045,.03,trim,0,0,0);
+ box(fpWheel,.045,.20,.03,trim,0,-.09,0);
+ const hub=new THREE.Mesh(new THREE.CylinderGeometry(M(.06),M(.06),M(.05),14),trim);
+ hub.rotation.x=Math.PI/2;fpWheel.add(hub);
+ // Retrovisor interior (visible también a través del parabrisas)
+ box(interior,.05,.10,.03,trim,0,1.33,.52);
+ const mirror=new THREE.Group();mirror.position.set(0,M(1.24),M(.52));interior.add(mirror);
+ box(mirror,.44,.14,.025,trim,0,0,0);
+ const mGlass=new THREE.Mesh(new THREE.PlaneGeometry(M(.40),M(.11)),
+  new THREE.MeshBasicMaterial({color:0xbfe3f2,side:THREE.DoubleSide}));
+ mGlass.position.z=M(-.016);mGlass.rotation.y=Math.PI;mirror.add(mGlass);
+ // Marco solo primera persona: pilares A, borde de techo y retrovisores
+ // laterales, para que al ocultar la cabina de cristal siga habiendo coche.
+ for(const sx of[-1,1]){
+  box(fpFrame,.09,.72,.09,trim,sx*.78,1.08,.60,-.675);
+  box(fpFrame,.07,.15,.24,trim,sx*.99,1.02,.66);
+  const sg=new THREE.Mesh(new THREE.PlaneGeometry(M(.20),M(.12)),
+   new THREE.MeshBasicMaterial({color:0xbfe3f2,side:THREE.DoubleSide}));
+  sg.position.set(sx*M(.99),M(1.02),M(.535));sg.rotation.y=Math.PI;fpFrame.add(sg);}
+ box(fpFrame,1.62,.09,.30,trim,0,1.40,.30);
+ box(fpFrame,1.62,.06,1.30,trim,0,1.44,-.30);}
 const P={x:-64,z:211,yaw:Math.atan2(53,14),v:0,steer:0,pitch:0,roll:0,pitchRoad:0,rollRoad:0,grade:0,acc:0,carY:null};
 // Superficie de rodadura visual (relieve + tablero de puente) y pendiente
 // real bajo el coche: muestreo en los ejes delantero/trasero y en ambos
@@ -843,7 +894,7 @@ function setDrive(on){driving=on;if(on)firstPerson=false;syncFP();controls.enabl
  document.getElementById('vDrive').classList.toggle('on',on);
  document.getElementById('vDrive').textContent=on?'🗺 Ciudad':'🚗 Conducir';
  if(on){const b=P.yaw+Math.PI;camPos.set((P.x+Math.sin(b)*10)*S,surfaceY(P.x+Math.sin(b)*10,P.z+Math.cos(b)*10)+M(4),(P.z+Math.cos(b)*10)*S);}}
-function syncFP(){interior.visible=firstPerson;if(cabinMesh)cabinMesh.visible=!firstPerson;controls.enabled=!driving&&!firstPerson;document.getElementById('vFirst').classList.toggle('on',firstPerson);}
+function syncFP(){fpFrame.visible=firstPerson;if(cabinMesh)cabinMesh.visible=!firstPerson;controls.enabled=!driving&&!firstPerson;document.getElementById('vFirst').classList.toggle('on',firstPerson);}
 document.getElementById('vDrive').onclick=()=>setDrive(!driving);
 document.getElementById('vFirst').onclick=()=>{firstPerson=!firstPerson;if(firstPerson)driving=false;document.getElementById('vDrive').classList.remove('on');document.getElementById('vDrive').textContent='🚗 Conducir';syncFP();};
 document.getElementById('vIso').onclick=()=>{setDrive(false);closeCityCam();};
@@ -927,7 +978,7 @@ function stepCar(dt){
  const wh=wheelPivots.map(w=>surfaceY(P.x+fx*w.sz+rx*w.sx,P.z+fz*w.sz+rz*w.sx,P.carY));
  const hF=(wh[0]+wh[1])/2,hR=(wh[2]+wh[3])/2,hRt=(wh[1]+wh[3])/2,hLt=(wh[0]+wh[2])/2;
  const pitchT=-Math.atan2(hF-hR,2.9*S),rollT=Math.atan2(hRt-hLt,1.64*S);
- const kSusp=1-Math.exp(-dt*16); // suspensión firme: sigue la rasante ya
+ const kSusp=1-Math.exp(-dt*30); // suspensión firme: sigue la rasante ya
  P.pitchRoad+=(pitchT-P.pitchRoad)*kSusp;
  P.rollRoad+=(rollT-P.rollRoad)*kSusp;
  P.pitch+=((-P.acc*.012)-P.pitch)*Math.min(1,dt*5);
@@ -942,7 +993,7 @@ function stepCar(dt){
  car.rotation.set(pitchTot,P.yaw,rollTot,'YXZ');
  wheelPivots.forEach((w,i)=>{
   const gapM=(wh[i]-(carY+offs[i]))/S; // <=0: cuánto debe bajar la rueda
-  w.pivot.position.y=M(.33+Math.max(-.30,Math.min(.10,gapM)));});
+  w.pivot.position.y=M(.33+Math.max(-.50,Math.min(.12,gapM)));});
  for(const pv of frontPivots)pv.rotation.y=P.steer;
  for(const w of wheels)w.rotation.x+=P.v/.33*dt;
  document.getElementById('speed').textContent=Math.round(Math.abs(P.v)*3.6);
