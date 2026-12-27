@@ -754,10 +754,29 @@ async function init(){
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
 const car=new THREE.Group(); scene.add(car); let cabinMesh=null;
 const M=m=>m*S;
-{const body=new THREE.Mesh(new THREE.BoxGeometry(M(1.8),M(.55),M(4.5)),new THREE.MeshLambertMaterial({color:0xd92323}));
- body.position.y=M(.55); car.add(body);
- const nose=new THREE.Mesh(new THREE.BoxGeometry(M(1.7),M(.34),M(1.1)),new THREE.MeshLambertMaterial({color:0xb81c1c}));
- nose.position.set(0,M(.45),M(1.85)); car.add(nose);
+{const redM=new THREE.MeshLambertMaterial({color:0xd92323});
+ const darkRedM=new THREE.MeshLambertMaterial({color:0xb81c1c});
+ const floorM=new THREE.MeshLambertMaterial({color:0x252a2e});
+ const panel=(w,h,d,mat,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(M(w),M(h),M(d)),mat);
+  m.position.set(M(x),M(y),M(z));car.add(m);return m;};
+ // Carrocería hueca: solo paneles exteriores (puertas, capó y maletero),
+ // sin bloque rojo macizo atravesando el habitáculo. El interior queda
+ // visible a través del cristal y en primera persona.
+ panel(1.64,.08,4.34,floorM,0,.32,0); // suelo del habitáculo/maletero
+ panel(1.8,.08,1.45,redM,0,.785,1.525); // capó
+ panel(1.8,.08,1.09,redM,0,.785,-1.705); // tapa del maletero
+ panel(1.8,.55,.08,redM,0,.55,2.21); // frontal
+ panel(1.8,.55,.08,redM,0,.55,-2.21); // trasera
+ panel(1.7,.34,.08,darkRedM,0,.45,2.26); // morro bajo
+ panel(1.64,.48,.06,floorM,0,.58,.94); // mamparo tras el salpicadero
+ panel(1.64,.48,.06,floorM,0,.58,-1.20); // mamparo tras la banqueta
+ for(const sx of[-1,1]){
+  panel(.08,.55,2.16,redM,sx*.86,.55,0); // puertas laterales
+  panel(.08,.55,.43,redM,sx*.86,.55,2.035); // aleta delantera
+  panel(.08,.55,.43,redM,sx*.86,.55,-2.035); // aleta trasera
+  panel(.08,.16,.84,redM,sx*.86,.745,1.45); // paso de rueda delantero
+  panel(.08,.16,.84,redM,sx*.86,.745,-1.45); // paso de rueda trasero
+  panel(.08,.18,2.16,darkRedM,sx*.86,.36,0);} // talonera bajo puertas
  // Cabina distinguible: cristales transparentes alrededor y techo negro.
  // En primera persona se oculta el conjunto y manda el interior (syncFP),
  // así el cristal nunca tapa la vista del conductor.
