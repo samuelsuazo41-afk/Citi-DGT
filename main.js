@@ -726,14 +726,33 @@ const interior=new THREE.Group(); interior.visible=false; car.add(interior); let
  const mirror=new THREE.Group();mirror.position.set(0,M(1.38),M(.58));interior.add(mirror);
  const mFrame=new THREE.Mesh(new THREE.BoxGeometry(M(.42),M(.13),M(.025)),trim);mirror.add(mFrame);
  const mGlass=new THREE.Mesh(new THREE.PlaneGeometry(M(.38),M(.10)),new THREE.MeshBasicMaterial({color:0xbfe3f2,side:THREE.DoubleSide}));mGlass.position.z=M(-.016);mGlass.rotation.y=Math.PI;mirror.add(mGlass);}
-const P={x:-64,z:211,yaw:Math.atan2(53,14),v:0,steer:0,pitch:0,roll:0,acc:0};
+const P={x:-64,z:211,yaw:Math.atan2(53,14),v:0,steer:0,pitch:0,roll:0,pitchRoad:0,rollRoad:0,grade:0,acc:0};
+// Superficie de rodadura visual (relieve + tablero de puente) y pendiente
+// real bajo el coche: muestreo en los ejes delantero/trasero y en ambos
+// lados, para que el coche se incline como la carretera que pisa.
+const surfaceY=(x,z)=>groundY(x,z)+deckLiftAt(x,z);
+function roadSlope(x,z,yaw){
+ const fx=Math.sin(yaw),fz=Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw),WB=1.45,TW=.82;
+ const yF=surfaceY(x+fx*WB,z+fz*WB),yR=surfaceY(x-fx*WB,z-fz*WB);
+ const yP=surfaceY(x+rx*TW,z+rz*TW),yM=surfaceY(x-rx*TW,z-rz*TW);
+ // Cabeceo/balanceo VISUALES: la cota dibujada va exagerada xEXAG, así que
+ // el ángulo sale de la superficie tal como se ve (morro arriba = pitch<0).
+ const pitch=-Math.atan2(yF-yR,2*WB*S), roll=Math.atan2(yP-yM,2*TW*S);
+ // Pendiente REAL para el peso: deshacer EXAG en el relieve; el tablero de
+ // puente ya va a escala de metros. Tope 25 % contra artefactos del SRTM.
+ const gF=groundY(x+fx*WB,z+fz*WB),gR=groundY(x-fx*WB,z-fz*WB);
+ const dF=deckLiftAt(x+fx*WB,z+fz*WB),dR=deckLiftAt(x-fx*WB,z-fz*WB);
+ let grade=((gF-gR)/EXAG+(dF-dR))/(2*WB*S);
+ grade=Math.max(-.25,Math.min(.25,grade));
+ return {pitch,roll,grade};
+}
 const input={gas:0,brake:0,left:0,right:0};
 let driving=false, firstPerson=false, camPos=new THREE.Vector3(0,30,34);
 const hud=document.getElementById('hud');let gearSel='D',wheelSteer=null;
 function setDrive(on){driving=on;if(on)firstPerson=false;syncFP();controls.enabled=!on&&!firstPerson;
  document.getElementById('vDrive').classList.toggle('on',on);
  document.getElementById('vDrive').textContent=on?'🗺 Ciudad':'🚗 Conducir';
- if(on){const b=P.yaw+Math.PI;camPos.set((P.x+Math.sin(b)*10)*S,groundY(P.x,P.z)+M(4),(P.z+Math.cos(b)*10)*S);}}
+ if(on){const b=P.yaw+Math.PI;camPos.set((P.x+Math.sin(b)*10)*S,surfaceY(P.x+Math.sin(b)*10,P.z+Math.cos(b)*10)+M(4),(P.z+Math.cos(b)*10)*S);}}
 function syncFP(){interior.visible=firstPerson;if(cabinMesh)cabinMesh.visible=!firstPerson;controls.enabled=!driving&&!firstPerson;document.getElementById('vFirst').classList.toggle('on',firstPerson);}
 document.getElementById('vDrive').onclick=()=>setDrive(!driving);
 document.getElementById('vFirst').onclick=()=>{firstPerson=!firstPerson;if(firstPerson)driving=false;document.getElementById('vDrive').classList.remove('on');document.getElementById('vDrive').textContent='🚗 Conducir';syncFP();};
@@ -780,15 +799,25 @@ function stepCar(dt){
  const target=wheelSteer!==null?Math.max(-maxSteer,Math.min(maxSteer,wheelSteer)):((input.left?1:0)-(input.right?1:0))*maxSteer;
  const rate=(target===0?3.2:2.1); // rad/s, tacto asistido sin tirones
  P.steer+=Math.max(-rate*dt,Math.min(rate*dt,target-P.steer));
- // Peso: motor con caída de empuje, freno fuerte, arrastre e inercia
+ // Peso: motor con caída de empuje, freno fuerte, arrastre, inercia y
+ // GRAVEDAD según la pendiente: en subida el peso frena (y puede hacer
+ // retroceder sin gas), en bajada empuja. P y el freno pisado sujetan.
+ const slope=roadSlope(P.x,P.z,P.yaw); P.grade=slope.grade;
+ const aGrav=-9.81*slope.grade/Math.sqrt(1+slope.grade*slope.grade);
  let a=0;
  if(gearSel==='P'){P.v=0;}
  if(input.gas&&gearSel==='D')a+=3.4*Math.max(0,1-P.v/39);
  if(input.gas&&gearSel==='R')a-=2.0*Math.max(0,1+P.v/8.5);
  if(input.brake)a-=Math.sign(P.v)*6.8;
  a-=0.011*P.v*Math.abs(P.v)+0.14*Math.sign(P.v);              // aire + rodadura
- if((!input.gas||gearSel==='N'||gearSel==='P')&&Math.abs(P.v)<.25)P.v=0;
- P.acc=a; P.v=Math.max(-8.5,Math.min(39,P.v+a*dt));
+ const held=gearSel==='P'||(input.brake&&Math.abs(P.v)<.6);
+ if(!held)a+=aGrav;
+ // Parado sin gas: solo se queda si el peso no vence la retención; en
+ // pendiente de verdad empieza a rodar cuesta abajo (N, D o R).
+ if(!input.gas&&Math.abs(P.v)<.25&&(held||Math.abs(aGrav)<.35))P.v=0;
+ P.acc=a; const vPrev=P.v;
+ P.v=Math.max(-8.5,Math.min(39,P.v+a*dt));
+ if(input.brake&&!input.gas&&vPrev!==0&&Math.sign(P.v)!==Math.sign(vPrev))P.v=0; // freno sujeta, no rebota
  // Modelo bicicleta con límite de agarre lateral
  const yawRate=P.v/2.7*Math.tan(P.steer);
  const lat=P.v*yawRate, grip=7.5;
@@ -799,32 +828,42 @@ function stepCar(dt){
  if(hitsBuilding(nx+fx*2,nz+fz*2)||hitsBuilding(nx,nz)||hitsBuilding(nx-fx*2,nz-fz*2)){
   P.v*=-.12; if(Math.abs(P.v)<.4)P.v=0; P.pitch+=.05;
  }else{P.x=nx;P.z=nz;}
- // Transferencia de peso visual: cabecea al acelerar/frenar, balancea al girar
+ // Inclinación de la carretera (suspensión: sigue la pendiente con un
+ // pelín de retardo) + transferencia de peso al acelerar/frenar/girar.
+ const kSusp=1-Math.exp(-dt*7);
+ P.pitchRoad+=(slope.pitch-P.pitchRoad)*kSusp;
+ P.rollRoad+=(slope.roll-P.rollRoad)*kSusp;
  P.pitch+=((-P.acc*.012)-P.pitch)*Math.min(1,dt*5);
  P.roll+=((lat*.010)-P.roll)*Math.min(1,dt*5);
- car.position.set(P.x*S,groundY(P.x,P.z)+deckLiftAt(P.x,P.z)+.004,P.z*S);
- car.rotation.set(P.pitch,P.yaw,P.roll,'YXZ');
+ car.position.set(P.x*S,surfaceY(P.x,P.z)+.004,P.z*S);
+ car.rotation.set(P.pitchRoad+P.pitch,P.yaw,P.rollRoad+P.roll,'YXZ');
  for(const pv of frontPivots)pv.rotation.y=P.steer;
  for(const w of wheels)w.rotation.x+=P.v/.33*dt;
  document.getElementById('speed').textContent=Math.round(Math.abs(P.v)*3.6);
  document.getElementById('steerdot').style.left=(50-P.steer/.58*46)+'%';
  if(fpWheel)fpWheel.rotation.z=P.steer*2.4;
  if(firstPerson){
-  const gy=groundY(P.x,P.z)+deckLiftAt(P.x,P.z),lx=-.42,lz=.05;
-  const wx=P.x+Math.cos(P.yaw)*lx+Math.sin(P.yaw)*lz, wz=P.z-Math.sin(P.yaw)*lx+Math.cos(P.yaw)*lz;
-  camera.position.set(wx*S,gy+M(1.22),wz*S);
-  camera.lookAt((P.x+fx*30)*S,gy+M(1.05),(P.z+fz*30)*S);
+  // Ojo dentro del coche inclinado: posición, mirada y horizonte salen de
+  // la orientación real del coche (pendiente + balanceo), no del plano.
+  car.updateMatrixWorld();
+  camera.position.copy(car.localToWorld(new THREE.Vector3(M(-.42),M(1.22),M(.05))));
+  camera.up.set(0,1,0).applyQuaternion(car.quaternion);
+  camera.lookAt(car.localToWorld(new THREE.Vector3(M(-.42),M(1.02),M(30))));
   if(camera.fov!==68){camera.fov=68;camera.updateProjectionMatrix();}
  } else if(driving){
+  camera.up.set(0,1,0);
   const back=P.yaw+Math.PI, dist=10+Math.abs(P.v)*.22;
-  const want=new THREE.Vector3((P.x+Math.sin(back)*dist)*S,groundY(P.x,P.z)+M(4.2+Math.abs(P.v)*.03),(P.z+Math.cos(back)*dist)*S);
+  const bx=P.x+Math.sin(back)*dist,bz=P.z+Math.cos(back)*dist;
+  const want=new THREE.Vector3(bx*S,surfaceY(bx,bz)+M(4.2+Math.abs(P.v)*.03),bz*S);
   camPos.lerp(want,1-Math.exp(-dt*3.2)); camera.position.copy(camPos);
-  camera.lookAt((P.x+fx*8)*S,groundY(P.x,P.z)+M(1.4),(P.z+fz*8)*S);
+  const ax=P.x+fx*8,az=P.z+fz*8;
+  camera.lookAt(ax*S,surfaceY(ax,az)+M(1.4),az*S); // mirada sigue la rasante
   const fov=58+Math.min(14,Math.abs(P.v)*.45);
   if(Math.abs(camera.fov-fov)>.1){camera.fov+=(fov-camera.fov)*dt*2;camera.updateProjectionMatrix();}
- } else { // modo ciudad: cámara sigue al coche sin perder panorama
+ } else { // modo ciudad: cámara sigue al coche (también en cota) sin perder panorama
+  camera.up.set(0,1,0);
   if(camera.fov!==45){camera.fov=45;camera.updateProjectionMatrix();}
-  if(Math.abs(P.v)>.1){const want=new THREE.Vector3(P.x*S,groundY(P.x,P.z),P.z*S);
+  if(Math.abs(P.v)>.1){const want=new THREE.Vector3(P.x*S,surfaceY(P.x,P.z),P.z*S);
    const delta=want.clone().sub(controls.target).multiplyScalar(1-Math.exp(-dt*2.5));
    controls.target.add(delta);camera.position.add(delta);}}
 }
@@ -896,7 +935,7 @@ function stepSignals(now){
  if(signalSys.lamp.instanceColor)signalSys.lamp.instanceColor.needsUpdate=true;
  if(signalSys.pedLamp.instanceColor)signalSys.pedLamp.instanceColor.needsUpdate=true;}
 function closeCityCam(){ // cámara ciudad pegada al coche (~17 m), panorama visible
- const tx=P.x*S,tz=P.z*S,ty=groundY(P.x,P.z);
+ const tx=P.x*S,tz=P.z*S,ty=surfaceY(P.x,P.z);
  controls.target.set(tx,ty,tz);
  camera.position.set(tx-.09,ty+.105,tz+.09);
  camera.lookAt(tx,ty,tz);}
