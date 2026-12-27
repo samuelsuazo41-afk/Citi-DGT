@@ -71,6 +71,109 @@ function flatPolySubdiv(pts,yOff,color,pos,col,maxEdge=18){
 async function init(){
  const [data,rel]=await Promise.all(['data/girona.json','data/relieve.json'].map(u=>fetch(u).then(r=>r.json())));
  relief={grid:rel.meta.grid,elev_m:rel.elev_m};
+ // ===== Red vial planarizada (sin solapes) =====
+ // La simplificación OSM dejó ~400 cruces sin nodo compartido: las cintas se
+ // cruzaban unas sobre otras. Se parte cada segmento en sus intersecciones
+ // reales (salvo puente sobre calle, que va a distinto nivel) y el nodo
+ // insertado es idéntico en ambas vías, así carreteras, aceras, pintura y
+ // semáforos comparten el mismo cruce.
+ {const segs=[];
+  data.roads.forEach((r,ri)=>{for(let i=0;i<r.pts.length-1;i++){
+   const a=r.pts[i],b=r.pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   if(L>.5)segs.push({ri,i,a,b,L,bridge:!!r.bridge,cuts:[]});}});
+  const grid=new Map(),CELL=60;
+  segs.forEach((sg,idx)=>{
+   for(let gx=Math.floor(Math.min(sg.a[0],sg.b[0])/CELL);gx<=Math.floor(Math.max(sg.a[0],sg.b[0])/CELL);gx++)
+    for(let gz=Math.floor(Math.min(sg.a[1],sg.b[1])/CELL);gz<=Math.floor(Math.max(sg.a[1],sg.b[1])/CELL);gz++){
+     const k=gx+','+gz;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(idx);}});
+  const seen=new Set(),nodeSnap=new Map();
+  const snap=(sg,t,pt)=>{const end=t<.5?sg.a:sg.b,k=end[0]+','+end[1];
+   if(!nodeSnap.has(k))nodeSnap.set(k,pt);};
+  for(const cell of grid.values())for(let ii=0;ii<cell.length;ii++)for(let jj=ii+1;jj<cell.length;jj++){
+   const A=segs[cell[ii]],B=segs[cell[jj]],key=cell[ii]+'_'+cell[jj];
+   if(seen.has(key))continue;seen.add(key);
+   if(A.ri===B.ri&&Math.abs(A.i-B.i)<=1)continue;
+   if(A.bridge!==B.bridge)continue; // puente sobre calle: no es cruce a nivel
+   const d1x=A.b[0]-A.a[0],d1z=A.b[1]-A.a[1],d2x=B.b[0]-B.a[0],d2z=B.b[1]-B.a[1];
+   const den=d1x*d2z-d1z*d2x;if(Math.abs(den)<1e-9)continue;
+   const ex=B.a[0]-A.a[0],ez=B.a[1]-A.a[1];
+   const t=(ex*d2z-ez*d2x)/den,u=(ex*d1z-ez*d1x)/den;
+   if(t<=0||t>=1||u<=0||u>=1)continue;
+   const pt=[A.a[0]+d1x*t,A.a[1]+d1z*t];
+   const nearA=Math.min(t,1-t)*A.L<2.5,nearB=Math.min(u,1-u)*B.L<2.5;
+   // Cruce en T: el extremo ya está sobre la vía que pasa (redondeo a metros
+   // enteros); se ajusta ese nodo al punto exacto y se parte solo la vía
+   // pasante, para que ambas compartan nodo de verdad.
+   if(nearA)snap(A,t,pt);else A.cuts.push({t,pt});
+   if(nearB)snap(B,u,pt);else B.cuts.push({t:u,pt});}
+  if(nodeSnap.size)for(const r of data.roads)
+   r.pts=r.pts.map(pt=>nodeSnap.get(pt[0]+','+pt[1])||pt);
+  const cutsByRoad=new Map();
+  for(const sg of segs)if(sg.cuts.length){
+   if(!cutsByRoad.has(sg.ri))cutsByRoad.set(sg.ri,new Map());
+   cutsByRoad.get(sg.ri).set(sg.i,sg.cuts.sort((x,y)=>x.t-y.t));}
+  for(const [ri,bySeg] of cutsByRoad){const r=data.roads[ri],pts=[];
+   for(let i=0;i<r.pts.length-1;i++){pts.push(r.pts[i]);
+    for(const c of (bySeg.get(i)||[]))pts.push(c.pt);}
+   pts.push(r.pts[r.pts.length-1]);r.pts=pts;}}
+ // Brazos incidentes en cada nodo de la red ya planarizada
+ const roadArms=new Map();
+ data.roads.forEach((r,ri)=>{
+  const cum=[0];for(let i=1;i<r.pts.length;i++)cum.push(cum[i-1]+Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]));
+  const Ltot=cum[cum.length-1];
+  for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1],L=cum[i+1]-cum[i];if(L<.5)continue;
+   const ux=(B[0]-A[0])/L,uz=(B[1]-A[1])/L;
+   for(const [pt,dx,dz,dist] of [[A,ux,uz,cum[i]],[B,-ux,-uz,cum[i+1]]]){
+    const k=pt[0]+','+pt[1];
+    if(!roadArms.has(k))roadArms.set(k,{pt,arms:[]});
+    roadArms.get(k).arms.push({ri,seg:i,ux:dx,uz:dz,h:r.w/2,c:r.c,bridge:!!r.bridge,
+     lift:bridgeLift(r,dist,Ltot),ang:Math.atan2(dz,dx),segL:L});}}});
+ // Recorte de un brazo para salir de la caja del cruce: distancia a lo largo
+ // del brazo hasta dejar atrás la envolvente de cada brazo transversal.
+ const armTrim=(arm,arms)=>{let t=0;
+  for(const o of arms){if(o===arm)continue;
+   if(o.ri===arm.ri){ // misma vía: inglete de curva, no caja transversal
+    const dot=Math.max(-1,Math.min(1,arm.ux*o.ux+arm.uz*o.uz));
+    t=Math.max(t,arm.h*Math.tan((Math.PI-Math.acos(dot))/2));continue;}
+   const dot=arm.ux*o.ux+arm.uz*o.uz;
+   if(dot<-.92)continue; // continuación de la misma calle con otro id OSM
+   const sin=Math.max(Math.abs(arm.ux*o.uz-arm.uz*o.ux),.04);
+   // bifurcación aguda: recortar hasta que las calzadas se separan del todo
+   t=Math.max(t,(dot>.7?arm.h+o.h:o.h)/sin);}
+  return Math.min(t,35,arm.segL||35);};
+ // Vías paralelas solapadas (doble calzada/servicio duplicado): se estrecha
+ // la cinta de asfalto de cada segmento hasta la mitad de la distancia entre
+ // ejes, para que las dos calzadas no se pisen. La pintura (carriles) cabe
+ // dentro; acera y datos no cambian.
+ const segHalf=new Map();
+ {const segs=[];
+  data.roads.forEach((r,ri)=>{for(let i=0;i<r.pts.length-1;i++){
+   const a=r.pts[i],b=r.pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   if(L>.5)segs.push({ri,i,a,b,L,h:r.w/2,ux:(b[0]-a[0])/L,uz:(b[1]-a[1])/L});}});
+  const grid=new Map(),CELL=50;
+  segs.forEach((sg,idx)=>{
+   for(let gx=Math.floor((Math.min(sg.a[0],sg.b[0])-20)/CELL);gx<=Math.floor((Math.max(sg.a[0],sg.b[0])+20)/CELL);gx++)
+    for(let gz=Math.floor((Math.min(sg.a[1],sg.b[1])-20)/CELL);gz<=Math.floor((Math.max(sg.a[1],sg.b[1])+20)/CELL);gz++){
+     const k=gx+','+gz;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(idx);}});
+  const distPtSeg=(px,pz,sg)=>{const dx=sg.b[0]-sg.a[0],dz=sg.b[1]-sg.a[1];
+   let t=((px-sg.a[0])*dx+(pz-sg.a[1])*dz)/(dx*dx+dz*dz||1);t=Math.max(0,Math.min(1,t));
+   return [Math.hypot(px-(sg.a[0]+dx*t),pz-(sg.a[1]+dz*t)),t];};
+  const seen=new Set();
+  for(const cell of grid.values())for(let ii=0;ii<cell.length;ii++)for(let jj=ii+1;jj<cell.length;jj++){
+   const A=segs[cell[ii]],B=segs[cell[jj]],key=cell[ii]+'_'+cell[jj];
+   if(seen.has(key))continue;seen.add(key);
+   if(A.ri===B.ri&&Math.abs(A.i-B.i)<=1)continue;
+   if(Math.abs(A.ux*B.uz-A.uz*B.ux)>.25)continue;
+   let d=1e9;
+   for(const [sg,other] of [[A,B],[B,A]]){
+    const steps=Math.max(2,Math.ceil(sg.L/10));
+    for(let k=1;k<steps;k++){const f=k/steps;
+     const [dd,tt]=distPtSeg(sg.a[0]+(sg.b[0]-sg.a[0])*f,sg.a[1]+(sg.b[1]-sg.a[1])*f,other);
+     if(tt>.05&&tt<.95&&dd<d)d=dd;}}
+   if(d>=(A.h+B.h)-.3)continue;
+   for(const sg of [A,B]){const k=sg.ri+':'+sg.i,cap=Math.max(1.8,d/2+.15);
+    segHalf.set(k,Math.min(segHalf.get(k)??sg.h,cap));}}}
+ const halfAt=(r,ri,i)=>segHalf.get(ri+':'+i)??r.w/2;
  // Terreno
  {const N=relief.grid*4-3,pos=[],col=[],idx=[],c1=new THREE.Color(0x8fbf6f),c2=new THREE.Color(0x5d8a4a);
   const segGrid=new Map();
@@ -101,27 +204,59 @@ async function init(){
         flatPolySubdiv([[a[0]+nx*o1,a[1]+nz*o1],[a[0]+nx*o2,a[1]+nz*o2],[b[0]+nx*o2,b[1]+nz*o2],[b[0]+nx*o1,b[1]+nz*o1]],y,color,pos,col,12);}}
     } else flatPolySubdiv(it.pts,y,color,pos,col,18);}
   layers[layer].add(new THREE.Mesh(merged(pos,col),new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})));}
- // Calles: cintas fusionadas por clase
+ // Calles sin solapes: cada cinta se recorta al salir de la caja de su
+ // cruce y cada nodo se cierra con UN polígono de unión (antes: cintas a
+ // todo ancho cruzándose + disco en cada vértice, de ahí los solapes).
  {const pos=[],col=[],cAsf=new THREE.Color(0x33383d),cMain=new THREE.Color(0x2b2f36);
-  for(const r of data.roads){const w=r.w/2,c=['secondary','tertiary'].includes(r.c)?cMain:cAsf;
+  const armOf=(pt,ri,seg,ux,uz)=>{const node=roadArms.get(pt[0]+','+pt[1]);
+   return node?node.arms.find(a=>a.ri===ri&&a.seg===seg&&Math.abs(a.ux-ux)<.01&&Math.abs(a.uz-uz)<.01):null;};
+  data.roads.forEach((r,ri)=>{const c=['secondary','tertiary'].includes(r.c)?cMain:cAsf;
    const cum=[0];for(let i=1;i<r.pts.length;i++)cum.push(cum[i-1]+Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]));
    const Ltot=cum[cum.length-1];
-   for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1],segL=cum[i+1]-cum[i],steps=Math.max(1,Math.ceil(segL/12));
+   for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1],segL=cum[i+1]-cum[i];if(segL<.5)continue;
+    const ux=(B[0]-A[0])/segL,uz=(B[1]-A[1])/segL,w=halfAt(r,ri,i);
     if(r.bridge){const sg={a:A,b:B,w:r.w,la:bridgeLift(r,cum[i],Ltot),lb:bridgeLift(r,cum[i+1],Ltot)};deckSegs.push(sg);
      for(let gx=Math.floor((Math.min(A[0],B[0])-15)/40);gx<=Math.floor((Math.max(A[0],B[0])+15)/40);gx++)
       for(let gz=Math.floor((Math.min(A[1],B[1])-15)/40);gz<=Math.floor((Math.max(A[1],B[1])+15)/40);gz++){
        const k=gx+','+gz;if(!deckGrid.has(k))deckGrid.set(k,[]);deckGrid.get(k).push(sg);}}
-    for(let st=0;st<steps;st++){const a=[A[0]+(B[0]-A[0])*st/steps,A[1]+(B[1]-A[1])*st/steps],b=[A[0]+(B[0]-A[0])*(st+1)/steps,A[1]+(B[1]-A[1])*(st+1)/steps],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L*w,nz=dx/L*w;
-    const la=bridgeLift(r,cum[i]+segL*st/steps,Ltot),lb=bridgeLift(r,cum[i]+segL*(st+1)/steps,Ltot);
-    const q=[[a[0]+nx,a[1]+nz,la],[a[0]-nx,a[1]-nz,la],[b[0]-nx,b[1]-nz,lb],[b[0]+nx,b[1]+nz,lb]]
-      .map(p=>[p[0]*S,groundY(p[0],p[1])+.004+p[2],p[1]*S]);
-    tri(pos,q[0],q[1],q[2]);tri(pos,q[0],q[2],q[3]);
-    for(let k=0;k<6;k++)col.push(c.r,c.g,c.b);}}
-   // Uniones limpias: disco de asfalto en cada vértice (sin huecos en curvas/rotondas)
-   r.pts.forEach((p,pi)=>{const cy=groundY(p[0],p[1])+.0022+bridgeLift(r,cum[pi],Ltot),SEG=10;
-    for(let k=0;k<SEG;k++){const a1=k/SEG*6.283,a2=(k+1)/SEG*6.283;
-     tri(pos,[p[0]*S,cy,p[1]*S],[(p[0]+Math.cos(a1)*w)*S,cy,(p[1]+Math.sin(a1)*w)*S],[(p[0]+Math.cos(a2)*w)*S,cy,(p[1]+Math.sin(a2)*w)*S]);
-     for(let j=0;j<3;j++)col.push(c.r,c.g,c.b);}});}
+    const nodeA=roadArms.get(A[0]+','+A[1]),nodeB=roadArms.get(B[0]+','+B[1]);
+    const armA=armOf(A,ri,i,ux,uz),armB=armOf(B,ri,i,-ux,-uz);
+    const d0=armA&&nodeA?armTrim(armA,nodeA.arms):0;
+    const d1=segL-(armB&&nodeB?armTrim(armB,nodeB.arms):0);
+    if(d1-d0<.3)continue; // tramo corto entre cruces: lo cierran los polígonos de unión
+    const steps=Math.max(1,Math.ceil((d1-d0)/12)),nx=-uz*w,nz=ux*w;
+    for(let st=0;st<steps;st++){
+     const da=d0+(d1-d0)*st/steps,db=d0+(d1-d0)*(st+1)/steps;
+     const a=[A[0]+ux*da,A[1]+uz*da],b=[A[0]+ux*db,A[1]+uz*db];
+     const la=bridgeLift(r,cum[i]+da,Ltot),lb=bridgeLift(r,cum[i]+db,Ltot);
+     const q=[[a[0]+nx,a[1]+nz,la],[a[0]-nx,a[1]-nz,la],[b[0]-nx,b[1]-nz,lb],[b[0]+nx,b[1]+nz,lb]]
+       .map(pt=>[pt[0]*S,groundY(pt[0],pt[1])+.004+(ri%16)*.000004+pt[2],pt[1]*S]);
+     tri(pos,q[0],q[1],q[2]);tri(pos,q[0],q[2],q[3]);
+     for(let k=0;k<6;k++)col.push(c.r,c.g,c.b);}}});
+  // Polígono de unión por nodo: vértices = bordes de cada brazo a su
+  // distancia de recorte, ordenados por ángulo, abanico desde el centro.
+  // Fondo de saco: semicírculo. Altura 6 cm sobre la cinta: tapa la junta
+  // sin flotar; jitter por nodo para que dos uniones vecinas no hagan z-fight.
+  let nodeIdx=0;
+  for(const {pt,arms} of roadArms.values()){
+   const jitter=(nodeIdx++%16)*.000004;
+   const c=arms.some(a=>['secondary','tertiary'].includes(a.c))?cMain:cAsf;
+   const lift=Math.max(...arms.map(a=>a.lift));
+   const cy=groundY(pt[0],pt[1])+.0046+lift+jitter;
+   const verts=[];
+   if(arms.length===1){const a=arms[0],h=halfAt(data.roads[a.ri],a.ri,a.seg);
+    for(let k=0;k<=8;k++){const th=a.ang+Math.PI/2+Math.PI*k/8;
+     verts.push([pt[0]+Math.cos(th)*h,pt[1]+Math.sin(th)*h]);}
+   }else{
+    for(const a of arms){const t=armTrim(a,arms),h=halfAt(data.roads[a.ri],a.ri,a.seg);
+     const nx=-a.uz,nz=a.ux,cx=pt[0]+a.ux*t,cz=pt[1]+a.uz*t;
+     verts.push([cx+nx*h,cz+nz*h],[cx-nx*h,cz-nz*h]);}
+    verts.sort((p,q)=>Math.atan2(p[1]-pt[1],p[0]-pt[0])-Math.atan2(q[1]-pt[1],q[0]-pt[0]));}
+   for(let k=0;k<verts.length;k++){const p=verts[k],q=verts[(k+1)%verts.length];
+    tri(pos,[pt[0]*S,cy,pt[1]*S],
+      [p[0]*S,groundY(p[0],p[1])+.0046+lift+jitter,p[1]*S],
+      [q[0]*S,groundY(q[0],q[1])+.0046+lift+jitter,q[1]*S]);
+    for(let j=0;j<3;j++)col.push(c.r,c.g,c.b);}}
   // Pretiles y pilas de puente
   {const cRail=new THREE.Color(0xb9b2a2),cPier=new THREE.Color(0x9a9484);
    for(const r of data.roads){if(!r.bridge)continue;const w=r.w/2;
@@ -326,16 +461,20 @@ async function init(){
   data.roads.forEach((r,ri)=>{for(const pt of r.pts){const k=pt[0]+','+pt[1];
    if(!nodeRoads.has(k))nodeRoads.set(k,[]);const a=nodeRoads.get(k);
    if(!a.some(e=>e.ri===ri))a.push({ri,w:r.w});}});
-  const trimAt=(pt,ri)=>{const a=nodeRoads.get(pt[0]+','+pt[1])||[];
-   const others=a.filter(e=>e.ri!==ri);if(!others.length)return 0;
-   return Math.max(...others.map(e=>e.w))/2+.3;};
+  const trimAt=(pt,ri,ux,uz)=>{const node=roadArms.get(pt[0]+','+pt[1]);
+   if(!node)return 0;let t=0;
+   for(const o of node.arms){if(o.ri===ri)continue;
+    const dot=ux*o.ux+uz*o.uz;if(dot<-.92)continue;
+    const sin=Math.max(Math.abs(ux*o.uz-uz*o.ux),.04);
+    t=Math.max(t,(o.h+.3)/sin);}
+   return Math.min(t,35);};
   data.roads.forEach((r,ri)=>{const total=(r.lf||0)+(r.lb||0);
    if(!total||r.c==='service')return;
    const laneW=r.lane_w||3,carW=Math.min(r.w,total*laneW),y=.0032;
    const cum=[0];for(let i=1;i<r.pts.length;i++)cum.push(cum[i-1]+Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]));
    for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1],L=cum[i+1]-cum[i];if(L<2)continue;
     const ux=(B[0]-A[0])/L,uz=(B[1]-A[1])/L;
-    const d0=trimAt(A,ri),d1=L-trimAt(B,ri);if(d1-d0<1.5)continue;
+    const d0=trimAt(A,ri,ux,uz),d1=L-trimAt(B,ri,ux,uz);if(d1-d0<1.5)continue;
     const P=d=>[A[0]+ux*d,A[1]+uz*d],a=P(d0),b=P(d1);
     if(r.c!=='living_street'){quad(a,b,-carW/2+.18,.08,white,y);quad(a,b,carW/2-.18,.08,white,y);}
     if(r.roundabout||r.c==='living_street')continue;
