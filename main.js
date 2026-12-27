@@ -54,6 +54,20 @@ function flatPoly(pts,yOff,color,pos,col){
  const c=new THREE.Color(color);
  for(const f of faces)for(const i of f){const p=pts[i];pos.push(p[0]*S,groundY(p[0],p[1])+yOff,p[1]*S);col.push(c.r,c.g,c.b);}
 }
+// Polígono subdividido: cada vértice sigue el relieve (río pegado al terreno,
+// sin lámina plana elevada sobre puentes/carreteras)
+function flatPolySubdiv(pts,yOff,color,pos,col,maxEdge=18){
+ const v=pts.map(p=>new THREE.Vector2(p[0]*S,p[1]*S));
+ let faces=[]; try{faces=THREE.ShapeUtils.triangulateShape(v,[]);}catch(e){return;}
+ const c=new THREE.Color(color);
+ const emit=q=>{pos.push(q[0]*S,groundY(q[0],q[1])+yOff,q[1]*S);col.push(c.r,c.g,c.b);};
+ const sub=(a,b,d,depth)=>{
+  const L=Math.max(Math.hypot(a[0]-b[0],a[1]-b[1]),Math.hypot(b[0]-d[0],b[1]-d[1]),Math.hypot(d[0]-a[0],d[1]-a[1]));
+  if(L<=maxEdge||depth>7){emit(a);emit(b);emit(d);return;}
+  const ab=[(a[0]+b[0])/2,(a[1]+b[1])/2],bd=[(b[0]+d[0])/2,(b[1]+d[1])/2],da=[(d[0]+a[0])/2,(d[1]+a[1])/2];
+  sub(a,ab,da,depth+1);sub(ab,b,bd,depth+1);sub(da,bd,d,depth+1);sub(ab,bd,da,depth+1);};
+ for(const f of faces)sub(pts[f[0]],pts[f[1]],pts[f[2]],0);
+}
 async function init(){
  const [data,rel]=await Promise.all(['data/girona.json','data/relieve.json'].map(u=>fetch(u).then(r=>r.json())));
  relief={grid:rel.meta.grid,elev_m:rel.elev_m};
@@ -75,13 +89,18 @@ async function init(){
   const g=merged(pos,col);g.setIndex(idx);
   layers.terreno.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true})));}
  // Agua y verde
- for(const [items,layer,color,y] of [[data.water,'agua',0x2f7fc4,.03],[data.green,'verde',0x4e9a51,.02]]){
+ // Río pegado al terreno: 10 cm sobre el relieve (antes 3 m, por encima de
+ // puentes y carreteras), subdividido para seguir la cota bajo cada puente.
+ for(const [items,layer,color,y] of [[data.water,'agua',0x2f7fc4,.0010],[data.green,'verde',0x4e9a51,.0012]]){
   const pos=[],col=[];
-  for(const it of items){ if(layer==='agua'){const xs=it.pts.map(q=>q[0]),zs=it.pts.map(q=>q[1]); if(Math.min(...xs)>340&&Math.max(...xs)<530&&Math.min(...zs)>580&&Math.max(...zs)<1200)continue;} if(it.line){ // río como cinta ancha
-     for(let i=0;i<it.pts.length-1;i++){const a=it.pts[i],b=it.pts[i+1],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L*14,nz=dx/L*14;
-      flatPoly([[a[0]+nx,a[1]+nz],[a[0]-nx,a[1]-nz],[b[0]-nx,b[1]-nz],[b[0]+nx,b[1]+nz]],y,color,pos,col);}
-    } else flatPoly(it.pts,y,color,pos,col);}
-  layers[layer].add(new THREE.Mesh(merged(pos,col),new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})));}
+  for(const it of items){ if(layer==='agua'){const xs=it.pts.map(q=>q[0]),zs=it.pts.map(q=>q[1]); if(Math.min(...xs)>340&&Math.max(...xs)<530&&Math.min(...zs)>580&&Math.max(...zs)<1200)continue;} if(it.line){ // río como cinta ancha subdividida
+     for(let i=0;i<it.pts.length-1;i++){const A=it.pts[i],B=it.pts[i+1],segL=Math.hypot(B[0]-A[0],B[1]-A[1]);if(segL<.5)continue;
+      const steps=Math.max(1,Math.ceil(segL/10)),dx=(B[0]-A[0])/segL,dz=(B[1]-A[1])/segL,nx=-dz,nz=dx;
+      for(let st=0;st<steps;st++){const a=[A[0]+(B[0]-A[0])*st/steps,A[1]+(B[1]-A[1])*st/steps],b=[A[0]+(B[0]-A[0])*(st+1)/steps,A[1]+(B[1]-A[1])*(st+1)/steps];
+       for(const [o1,o2] of [[-14,-4.7],[-4.7,4.7],[4.7,14]])
+        flatPolySubdiv([[a[0]+nx*o1,a[1]+nz*o1],[a[0]+nx*o2,a[1]+nz*o2],[b[0]+nx*o2,b[1]+nz*o2],[b[0]+nx*o1,b[1]+nz*o1]],y,color,pos,col,12);}}
+    } else flatPolySubdiv(it.pts,y,color,pos,col,18);}
+  layers[layer].add(new THREE.Mesh(merged(pos,col),new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})));}
  // Calles: cintas fusionadas por clase
  {const pos=[],col=[],cAsf=new THREE.Color(0x33383d),cMain=new THREE.Color(0x2b2f36);
   for(const r of data.roads){const w=r.w/2,c=['secondary','tertiary'].includes(r.c)?cMain:cAsf;
@@ -136,14 +155,37 @@ async function init(){
  {const pos=[],col=[],idx=[];let vc=0;
   const cTop=new THREE.Color(0xcfc8b8),cTop2=new THREE.Color(0xc4bda9),cCurb=new THREE.Color(0x8f8a7d),cSide=new THREE.Color(0xa79f8d);
   const SW={secondary:2.3,tertiary:2.1,residential:1.8,unclassified:1.8,living_street:1.4};
+  // Rejilla de calzadas: ninguna acera/relleno se dibuja pisando otra calle
+  const segGrid=new Map();
+  data.roads.forEach((r,ri)=>{for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1];
+   for(let gx=Math.floor((Math.min(A[0],B[0])-22)/25);gx<=Math.floor((Math.max(A[0],B[0])+22)/25);gx++)
+    for(let gz=Math.floor((Math.min(A[1],B[1])-22)/25);gz<=Math.floor((Math.max(A[1],B[1])+22)/25);gz++){
+     const k=gx+','+gz;if(!segGrid.has(k))segGrid.set(k,[]);segGrid.get(k).push({A,B,h:r.w/2,ri});}}});
+  const invades=(x,z,exceptRi=-1)=>{
+   for(const sg of (segGrid.get(Math.floor(x/25)+','+Math.floor(z/25))||[])){
+    if(sg.ri===exceptRi)continue;
+    if(distSeg(x,z,sg.A,sg.B)<sg.h-.05)return true;}
+   return false;};
   // Cruces: punto compartido por >1 vía -> radio de corte según la vía transversal
-  const nodeRoads=new Map();
-  data.roads.forEach((r,ri)=>{for(const pt of r.pts){const k=pt[0]+','+pt[1];
-   if(!nodeRoads.has(k))nodeRoads.set(k,[]);const a=nodeRoads.get(k);
-   if(!a.some(e=>e.ri===ri))a.push({ri,w:r.w});}});
-  const trimAt=(pt,ri)=>{const a=nodeRoads.get(pt[0]+','+pt[1])||[];
-   const others=a.filter(e=>e.ri!==ri);if(!others.length)return 0;
-   return Math.max(...others.map(e=>e.w))/2+.25;};
+  // Brazos incidentes en cada punto (dirección saliente, semiancho, acera)
+  const nodeArms=new Map();
+  data.roads.forEach((r,ri)=>{const sw=SW[r.c]||1.3;
+   for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1],L=Math.hypot(B[0]-A[0],B[1]-A[1]);if(L<.5)continue;
+    const ux=(B[0]-A[0])/L,uz=(B[1]-A[1])/L;
+    for(const [pt,dx,dz] of [[A,ux,uz],[B,-ux,-uz]]){const k=pt[0]+','+pt[1];
+     if(!nodeArms.has(k))nodeArms.set(k,{pt,arms:[]});
+     const arms=nodeArms.get(k).arms;
+     if(!arms.some(e=>e.ri===ri&&Math.abs(e.ux-dx)<.01&&Math.abs(e.uz-dz)<.01))
+      arms.push({ri,ux:dx,uz:dz,h:r.w/2,sw,ang:Math.atan2(dz,dx)});}}});
+  // Recorte antes de un cruce según el ángulo: en cruces agudos hace falta
+  // retroceder más para no invadir la calzada transversal.
+  const trimArm=(arm,arms)=>{let t=0;
+   for(const o of arms){if(o.ri===arm.ri)continue;
+    const sin=Math.abs(arm.ux*o.uz-arm.uz*o.ux);if(sin<.08)continue;
+    t=Math.max(t,(o.h+.10)/sin);}
+   return Math.min(t,16);};
+  const trimAt=(pt,ri,ux,uz)=>{const node=nodeArms.get(pt[0]+','+pt[1]);if(!node)return 0;
+   return trimArm({ri,ux,uz},node.arms);};
   // Pasos de cebra en rejilla para rebajes
   const crossGrid=new Map();
   for(const sg of (data.signs||[]).filter(x=>x.k==='crossing')){
@@ -162,9 +204,12 @@ async function init(){
   data.roads.forEach((r,ri)=>{const sw=SW[r.c];if(!sw)return;
    const half=r.w/2;
    for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1];
-    const segL=Math.hypot(B[0]-A[0],B[1]-A[1]);if(segL<2)continue;
+    const segL=Math.hypot(B[0]-A[0],B[1]-A[1]);if(segL<.8)continue;
     const ux=(B[0]-A[0])/segL,uz=(B[1]-A[1])/segL,nx=-uz,nz=ux;
-    const t0=trimAt(A,ri),t1=segL-trimAt(B,ri);if(t1-t0<1.2)continue;
+    let ta=trimAt(A,ri,ux,uz),tb=trimAt(B,ri,ux,uz);
+    const maxTrim=Math.max(0,segL-1.0); // tramo corto: recortar menos, no dejar hueco
+    if(ta+tb>maxTrim&&ta+tb>0){const f=maxTrim/(ta+tb);ta*=f;tb*=f;}
+    const t0=ta,t1=segL-tb;if(t1-t0<.4)continue;
     const steps=Math.max(1,Math.ceil((t1-t0)/18));
     for(let st=0;st<steps;st++){
      const d0=t0+(t1-t0)*st/steps,d1=t0+(t1-t0)*(st+1)/steps;
@@ -175,6 +220,8 @@ async function init(){
       const corner=(p,f,off)=>{const x=p[0]+nx*side*off,z=p[1]+nz*side*off;
        return [x,z,groundY(x,z)+deckLiftAt(p[0],p[1])+.0042+f*.0011];}; // 12 cm sobre calzada, 1 cm en rebaje
       const i0=corner(p0,f0,half),i1=corner(p1,f1,half),o0=corner(p0,f0,half+sw),o1=corner(p1,f1,half+sw);
+      const midX=(i0[0]+i1[0]+o0[0]+o1[0])/4,midZ=(i0[1]+i1[1]+o0[1]+o1[1])/4;
+      if(invades(midX,midZ,ri))continue; // no trasladar la acera sobre otra calzada
       const vTi0=vert(i0[0],i0[2],i0[1],topC),vTi1=vert(i1[0],i1[2],i1[1],topC);
       const vTo0=vert(o0[0],o0[2],o0[1],topC),vTo1=vert(o1[0],o1[2],o1[1],topC);
       const vCi0=vert(i0[0],i0[2],i0[1],cCurb),vCi1=vert(i1[0],i1[2],i1[1],cCurb);
@@ -186,6 +233,67 @@ async function init(){
       if(side>0)idx.push(vTi0,vTo0,vTi1,vTi1,vTo0,vTo1, vCi0,vBi0,vCi1,vCi1,vBi0,vBi1, vSo0,vSo1,vBo0,vSo1,vBo1,vBo0);
       else idx.push(vTi0,vTi1,vTo0,vTi1,vTo1,vTo0, vCi0,vCi1,vBi0,vCi1,vBi1,vBi0, vSo0,vBo0,vSo1,vSo1,vBo0,vBo1);
      }}}});
+  // Esquinas continuas: relleno redondeado entre brazos de un cruce o curva,
+  // con el borde interior siempre fuera de todas las calzadas incidentes.
+  const TAU=Math.PI*2, norm=a=>((a%TAU)+TAU)%TAU;
+  for(const {pt,arms} of nodeArms.values()){
+   if(arms.length<2)continue;
+   const junction=new Set(arms.map(a=>a.ri)).size>1;
+   if(!junction&&arms.length===2){
+    const dot=arms[0].ux*arms[1].ux+arms[0].uz*arms[1].uz;
+    if(dot<-.98)continue;} // vértice recto: las bandas ya se unen
+   const sorted=[...arms].sort((a,b)=>a.ang-b.ang),deck=deckLiftAt(pt[0],pt[1]);
+   for(let gi=0;gi<sorted.length;gi++){
+    const A=sorted[gi],B=sorted[(gi+1)%sorted.length];
+    const delta=norm(B.ang-A.ang);if(delta<.22)continue;
+    const nA=[-A.uz,A.ux],nB=[B.uz,-B.ux]; // normales hacia el hueco entre brazos
+    const tA=junction?trimArm(A,arms):0,tB=junction?trimArm(B,arms):0;
+    const S_in=[pt[0]+A.ux*tA+nA[0]*(A.h+.03),pt[1]+A.uz*tA+nA[1]*(A.h+.03)];
+    const S_out=[pt[0]+A.ux*tA+nA[0]*(A.h+A.sw),pt[1]+A.uz*tA+nA[1]*(A.h+A.sw)];
+    const E_in=[pt[0]+B.ux*tB+nB[0]*(B.h+.03),pt[1]+B.uz*tB+nB[1]*(B.h+.03)];
+    const E_out=[pt[0]+B.ux*tB+nB[0]*(B.h+B.sw),pt[1]+B.uz*tB+nB[1]*(B.h+B.sw)];
+    let inner=[],outer=[];
+    if(delta<=Math.PI+.05){ // esquina de calle: arco redondeado
+     const aS=Math.atan2(S_in[1]-pt[1],S_in[0]-pt[0]),aE=Math.atan2(E_in[1]-pt[1],E_in[0]-pt[0]);
+     const dArc=norm(aE-aS);if(dArc<.05||dArc>Math.PI+.6)continue;
+     const n=Math.max(6,Math.min(28,Math.ceil(dArc/.10))),swGap=(A.sw+B.sw)/2;
+     const rS=Math.hypot(S_in[0]-pt[0],S_in[1]-pt[1]),rE=Math.hypot(E_in[0]-pt[0],E_in[1]-pt[1]);
+     for(let k=0;k<=n;k++){
+      if(k===0){inner.push(S_in);outer.push(S_out);continue;}
+      if(k===n){inner.push(E_in);outer.push(E_out);continue;}
+      const th=aS+dArc*k/n,dx=Math.cos(th),dz=Math.sin(th);let r=0;
+      for(const arm of arms){const dot=dx*arm.ux+dz*arm.uz;if(dot<-.2)continue;
+       r=Math.max(r,(arm.h+.12)/Math.max(Math.abs(dx*arm.uz-dz*arm.ux),.05));}
+      r=Math.min(Math.max(r,rS+(rE-rS)*k/n),24);
+      inner.push([pt[0]+dx*r,pt[1]+dz*r]);
+      outer.push([pt[0]+dx*(r+swGap),pt[1]+dz*(r+swGap)]);}
+    } else { // lado interior de una curva: inglete entre líneas de bordillo
+     const miter=(oA,oB)=>{const den=A.ux*B.uz-A.uz*B.ux;if(Math.abs(den)<.05)return null;
+      const px=nB[0]*oB-nA[0]*oA,pz=nB[1]*oB-nA[1]*oA;
+      const t=(px*B.uz-pz*B.ux)/den;if(Math.abs(t)>24)return null;
+      return [pt[0]+nA[0]*oA+A.ux*t,pt[1]+nA[1]*oA+A.uz*t];};
+     const mIn=miter(A.h+.03,B.h+.03),mOut=miter(A.h+A.sw,B.h+B.sw);
+     if(!mIn||!mOut)continue;
+     inner=[S_in,mIn,E_in];outer=[S_out,mOut,E_out];}
+    // Guarda: si el relleno pisara cualquier calzada, no se dibuja
+    let bad=false;
+    for(const line of [inner,outer])for(let k=0;k<line.length-1&&!bad;k++){
+     const p0=line[k],p1=line[k+1],steps=Math.max(1,Math.ceil(Math.hypot(p1[0]-p0[0],p1[1]-p0[1])));
+     for(let st=0;st<=steps;st++)if(invades(p0[0]+(p1[0]-p0[0])*st/steps,p0[1]+(p1[1]-p0[1])*st/steps)){bad=true;break;}}
+    if(bad)continue;
+    const topY=q=>groundY(q[0],q[1])+deck+.0050; // 3 cm bajo la acera: rellena sin z-fight
+    for(let k=0;k<inner.length-1;k++){
+     const i0=inner[k],i1=inner[k+1],o0=outer[k],o1=outer[k+1];
+     const vI0=vert(i0[0],topY(i0),i0[1],cTop),vI1=vert(i1[0],topY(i1),i1[1],cTop);
+     const vO0=vert(o0[0],topY(o0),o0[1],cTop),vO1=vert(o1[0],topY(o1),o1[1],cTop);
+     const vC0=vert(i0[0],topY(i0),i0[1],cCurb),vC1=vert(i1[0],topY(i1),i1[1],cCurb);
+     const vB0=vert(i0[0],groundY(i0[0],i0[1])+deck+.0038,i0[1],cCurb);
+     const vB1=vert(i1[0],groundY(i1[0],i1[1])+deck+.0038,i1[1],cCurb);
+     const vS0=vert(o0[0],topY(o0),o0[1],cSide),vS1=vert(o1[0],topY(o1),o1[1],cSide);
+     const vD0=vert(o0[0],groundY(o0[0],o0[1])+deck-.004,o0[1],cSide);
+     const vD1=vert(o1[0],groundY(o1[0],o1[1])+deck-.004,o1[1],cSide);
+     idx.push(vI0,vO0,vI1,vI1,vO0,vO1, vC0,vB0,vC1,vC1,vB0,vB1, vS0,vS1,vD0,vS1,vD1,vD0);
+    }}}
   const g=merged(pos,col);g.setIndex(idx);
   layers.aceras.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,flatShading:true})));}
  // Edificios extruidos fusionados (1 draw call)
