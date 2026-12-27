@@ -46,15 +46,42 @@ button.on{background:var(--acc);color:#1a1600;border-color:var(--acc);font-weigh
 #indicators button.on{background:#ffa500;color:#1a1600}
 @media(max-width:720px){
 #info{display:none}
-#head{top:8px;left:8px;right:8px;max-width:none;padding:8px 12px}
-#head h1{font-size:18px;white-space:nowrap}
+#head{top:6px;left:6px;right:6px;max-width:none;padding:6px 10px;border-radius:11px}
+#head h1{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #head p{display:none}
-#bar{top:56px;right:8px;padding:6px}
-#bar button{padding:6px 9px;font-size:12px}
-#layers{left:8px;top:104px;bottom:auto;max-height:30vh;font-size:12px;padding:8px 10px;z-index:7}
-#wheel{width:112px;height:112px;border-width:12px}#hud{bottom:118px;min-width:104px;padding:8px}#speed{font-size:34px}
+#bar{top:44px;left:6px;right:6px;padding:5px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#bar button{min-width:0;padding:6px 3px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#layers{left:6px;top:118px;bottom:auto;max-height:30vh;font-size:12px;padding:7px 9px;z-index:7}
+#sim{top:118px}
+#cockpit{padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:8px}
+#wheel{flex:0 0 auto;width:92px;height:92px;border-width:11px}
+#wheel:before{width:70px;height:11px}
+#wheel:after{width:11px;height:40px}
+#wheel i{top:4px;width:8px;height:8px}
+#pedals{flex:0 0 auto;gap:6px}
+#pedals button{width:50px;height:72px;border-radius:13px;font-size:11px;padding:4px}
+#pedals button.gas{height:88px}
+#prnd{gap:3px;margin-right:2px}
+#prnd button{width:36px;height:32px;border-radius:9px;font-size:13px;padding:2px}
+#hud{right:8px;bottom:102px;min-width:92px;padding:6px 8px;border-radius:12px}
+#dial{width:64px;height:64px;border-width:3px}
+#speed{font-size:28px}
+#hud small{font-size:11px}
+#steerbar{margin-top:5px}
+#indicators{left:12px;bottom:104px;gap:6px}
+#indicators button{width:42px;height:34px;font-size:16px;padding:3px}
 #layers summary{cursor:pointer;list-style:none}
 #err{inset:auto 8px 8px 8px}
+}
+@media(max-width:380px){
+#bar button{font-size:10px}
+#wheel{width:84px;height:84px;border-width:10px}
+#wheel:before{width:64px}
+#pedals button{width:46px;height:68px}
+#pedals button.gas{height:84px}
+#prnd button{width:34px;height:31px}
+#hud{bottom:98px;min-width:86px}
+#indicators{bottom:96px}
 }
 </style>
 </head>
