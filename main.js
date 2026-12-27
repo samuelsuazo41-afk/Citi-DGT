@@ -34,28 +34,45 @@ let deckSegs=[],signalSys=null; const deckGrid=new Map();
 // Superficie vial TAL COMO SE DIBUJA (cinta recortada, subdiv. 12 m, tablero
 // de puente): muestrearla es lo que mantiene las ruedas sobre la carretera.
 const roadSurfGrid=new Map();
-function roadSurfY(x,z){
- let best=null,bd=1e9;
+function roadSurfY(x,z,refY=null){
+ // Dos niveles posibles en el mismo punto (tablero de puente y calle de
+ // debajo): NO manda siempre el puente ni siempre la calle de debajo.
+ // Manda el nivel en el que ya va el coche (refY = su cota actual): así
+ // al subir la rampa se queda sobre el tablero (antes, si una rueda
+ // salía del semiancho de calzada hacia la acera del puente, el muestreo
+ // caía a la calle de debajo y el coche se hundía bajo el tablero), y
+ // circulando por debajo del puente no salta encima de él.
+ let bestB=null,bdB=1e9,bestG=null,bdG=1e9;
  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
   for(const sg of (roadSurfGrid.get((Math.floor(x/25)+i)+','+(Math.floor(z/25)+j))||[])){
    const dx=sg.b[0]-sg.a[0],dz=sg.b[1]-sg.a[1],L2=dx*dx+dz*dz||1;
-   let t=((x-sg.a[0])*dx+(z-sg.a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));
+   let t=((x-sg.a[0])*dx+(z-sg.a[1])*dz)/L2;
+   // Sin disco en los extremos: un tramo no sigue mandando más allá de su
+   // final (la calle de acceso al puente tapaba el tablero en la rampa y
+   // el coche se quedaba en su cota, hundido bajo el puente).
+   if(t<-1.2/Math.sqrt(L2)||t>1+1.2/Math.sqrt(L2))continue;
+   t=Math.max(0,Math.min(1,t));
    const px=sg.a[0]+dx*t,pz=sg.a[1]+dz*t,d=Math.hypot(x-px,z-pz);
-   if(d>sg.h+.8)continue;
-   // puente sobre calle: manda el tablero (como deckLiftAt hasta ahora)
-   const score=d-(sg.bridge?100:0);
-   if(score<bd){bd=score;best={sg,t,px,pz};}}
- if(!best)return null;
- const {sg,t,px,pz}=best,L=Math.hypot(sg.b[0]-sg.a[0],sg.b[1]-sg.a[1])||1;
- const ux=(sg.b[0]-sg.a[0])/L,uz=(sg.b[1]-sg.a[1])/L,nx=-uz,nz=ux;
- const lat=Math.max(-sg.h,Math.min(sg.h,(x-px)*nx+(z-pz)*nz));
- const dist=t*L,chunk=Math.min(Math.floor(dist/12)*12,Math.max(0,L-12));
- const d0=chunk,d1=Math.min(L,chunk+12),f=d1>d0?Math.max(0,Math.min(1,(dist-d0)/(d1-d0))):0;
- const corner=(dd,side)=>{const cx=sg.a[0]+ux*dd+nx*side*sg.h,cz=sg.a[1]+uz*dd+nz*side*sg.h;
-  return groundY(cx,cz)+.004+bridgeLift(sg.r,sg.cum+dd,sg.Ltot);};
- const hA=corner(d0,-1)+(corner(d0,1)-corner(d0,-1))*((lat+sg.h)/(2*sg.h||1));
- const hB=corner(d1,-1)+(corner(d1,1)-corner(d1,-1))*((lat+sg.h)/(2*sg.h||1));
- return hA+(hB-hA)*f;
+   // Huella del puente = calzada + aceras del tablero (la lámina gris de
+   // las capturas): dentro de ella la superficie es el tablero.
+   if(sg.bridge){if(d<=sg.h+2.6&&d<bdB){bdB=d;bestB={sg,t,px,pz};}}
+   else if(d<=sg.h+.8&&d<bdG){bdG=d;bestG={sg,t,px,pz};}}
+ const heightOf=best=>{
+  const {sg,t,px,pz}=best,L=Math.hypot(sg.b[0]-sg.a[0],sg.b[1]-sg.a[1])||1;
+  const ux=(sg.b[0]-sg.a[0])/L,uz=(sg.b[1]-sg.a[1])/L,nx=-uz,nz=ux;
+  const lat=Math.max(-sg.h,Math.min(sg.h,(x-px)*nx+(z-pz)*nz));
+  const dist=t*L;
+  // Cota en el punto exacto (sin trocear en chunks de 12 m): en cresta de
+  // rampa el chunk dejaba la rueda bajo la cinta dibujada.
+  const corner=side=>{const cx=sg.a[0]+ux*dist+nx*side*sg.h,cz=sg.a[1]+uz*dist+nz*side*sg.h;
+   return groundY(cx,cz)+.004+bridgeLift(sg.r,sg.cum+dist,sg.Ltot);};
+  const f=(lat+sg.h)/(2*sg.h||1);
+  return corner(-1)+(corner(1)-corner(-1))*f;};
+ const yB=bestB?heightOf(bestB):null,yG=bestG?heightOf(bestG):null;
+ if(yB===null)return yG;
+ if(yG===null)return yB;
+ if(refY!==null&&refY!==undefined)return Math.abs(yB-refY)<=Math.abs(yG-refY)?yB:yG;
+ return yB; // sin referencia (cámara/tráfico): el tablero, como antes
 }
 function bridgeLift(r,dist,L){if(!r.bridge||L<3)return 0;
  const H=L<14?.012:L<35?.022:.035, ramp=Math.min(22,L*.42);
@@ -65,7 +82,12 @@ function deckLiftAt(x,z){let best=0,bd=1e9;
  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
   for(const sg of (deckGrid.get((Math.floor(x/40)+i)+','+(Math.floor(z/40)+j))||[])){
    const dx=sg.b[0]-sg.a[0],dz=sg.b[1]-sg.a[1],L2=dx*dx+dz*dz||1;
-   let t=((x-sg.a[0])*dx+(z-sg.a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));
+   let t=((x-sg.a[0])*dx+(z-sg.a[1])*dz)/L2;
+   // Sin disco en los extremos: un tramo no sigue mandando más allá de su
+   // final (la calle de acceso al puente tapaba el tablero en la rampa y
+   // el coche se quedaba en su cota, hundido bajo el puente).
+   if(t<-1.2/Math.sqrt(L2)||t>1+1.2/Math.sqrt(L2))continue;
+   t=Math.max(0,Math.min(1,t));
    const d=Math.hypot(x-(sg.a[0]+dx*t),z-(sg.a[1]+dz*t));
    if(d<sg.w/2+1.6&&d<bd){bd=d;best=sg.la+(sg.lb-sg.la)*t;}}
  return best;}
@@ -331,10 +353,10 @@ async function init(){
   data.roads.forEach((r,ri)=>{for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1];
    for(let gx=Math.floor((Math.min(A[0],B[0])-22)/25);gx<=Math.floor((Math.max(A[0],B[0])+22)/25);gx++)
     for(let gz=Math.floor((Math.min(A[1],B[1])-22)/25);gz<=Math.floor((Math.max(A[1],B[1])+22)/25);gz++){
-     const k=gx+','+gz;if(!segGrid.has(k))segGrid.set(k,[]);segGrid.get(k).push({A,B,h:r.w/2,ri});}}});
-  const invades=(x,z,exceptRi=-1)=>{
+     const k=gx+','+gz;if(!segGrid.has(k))segGrid.set(k,[]);segGrid.get(k).push({A,B,h:r.w/2,ri,seg:i});}}});
+  const invades=(x,z,exceptRi=-1,exceptSeg=-9)=>{
    for(const sg of (segGrid.get(Math.floor(x/25)+','+Math.floor(z/25))||[])){
-    if(sg.ri===exceptRi)continue;
+    if(sg.ri===exceptRi&&Math.abs(sg.seg-exceptSeg)<=1)continue; // solo el tramo propio y vecinos
     if(distSeg(x,z,sg.A,sg.B)<sg.h-.05)return true;}
    return false;};
   // Cruces: punto compartido por >1 vía -> radio de corte según la vía transversal
@@ -398,7 +420,7 @@ async function init(){
       for(let u=0;u<=2&&!bad;u++)for(let v=0;v<=2;v++){
        const qx=(i0[0]*(2-u)+i1[0]*u)/2*(2-v)/2+(o0[0]*(2-u)+o1[0]*u)/2*v/2;
        const qz=(i0[1]*(2-u)+i1[1]*u)/2*(2-v)/2+(o0[1]*(2-u)+o1[1]*u)/2*v/2;
-       if(invades(qx,qz,ri)){bad=true;break;}}
+       if(invades(qx,qz,ri,i)){bad=true;break;}}
       if(bad)continue;
       const vTi0=vert(i0[0],i0[2],i0[1],topC),vTi1=vert(i1[0],i1[2],i1[1],topC);
       const vTo0=vert(o0[0],o0[2],o0[1],topC),vTo1=vert(o1[0],o1[2],o1[1],topC);
@@ -736,8 +758,28 @@ const M=m=>m*S;
  body.position.y=M(.55); car.add(body);
  const nose=new THREE.Mesh(new THREE.BoxGeometry(M(1.7),M(.34),M(1.1)),new THREE.MeshLambertMaterial({color:0xb81c1c}));
  nose.position.set(0,M(.45),M(1.85)); car.add(nose);
- cabinMesh=new THREE.Mesh(new THREE.BoxGeometry(M(1.6),M(.52),M(2.1)),new THREE.MeshLambertMaterial({color:0x22303a}));
- cabinMesh.position.set(0,M(1.05),M(-.15)); car.add(cabinMesh);
+ // Cabina distinguible: cristales transparentes alrededor y techo negro.
+ // En primera persona se oculta el conjunto y manda el interior (syncFP),
+ // así el cristal nunca tapa la vista del conductor.
+ cabinMesh=new THREE.Group(); car.add(cabinMesh);
+ const glassM=new THREE.MeshLambertMaterial({color:0x9fd3e8,transparent:true,opacity:.38,depthWrite:false,side:THREE.DoubleSide});
+ const blackM=new THREE.MeshLambertMaterial({color:0x111417});
+ const roof=new THREE.Mesh(new THREE.BoxGeometry(M(1.56),M(.08),M(1.42)),blackM);
+ roof.position.set(0,M(1.34),M(-.28)); cabinMesh.add(roof);
+ const windshield=new THREE.Mesh(new THREE.BoxGeometry(M(1.52),M(.58),M(.035)),glassM);
+ windshield.position.set(0,M(1.07),M(.68)); windshield.rotation.x=-.48; cabinMesh.add(windshield);
+ const rearGlass=new THREE.Mesh(new THREE.BoxGeometry(M(1.52),M(.54),M(.035)),glassM);
+ rearGlass.position.set(0,M(1.07),M(-1.08)); rearGlass.rotation.x=.42; cabinMesh.add(rearGlass);
+ for(const sx of[-1,1]){
+  const sideGlass=new THREE.Mesh(new THREE.BoxGeometry(M(.035),M(.46),M(1.86)),glassM);
+  sideGlass.position.set(sx*M(.79),M(1.07),M(-.16)); cabinMesh.add(sideGlass);
+  // Pilares negros: delantero inclinado, central y trasero.
+  const aPillar=new THREE.Mesh(new THREE.BoxGeometry(M(.07),M(.62),M(.07)),blackM);
+  aPillar.position.set(sx*M(.78),M(1.08),M(.66)); aPillar.rotation.x=-.48; cabinMesh.add(aPillar);
+  const bPillar=new THREE.Mesh(new THREE.BoxGeometry(M(.06),M(.52),M(.07)),blackM);
+  bPillar.position.set(sx*M(.79),M(1.08),M(-.18)); cabinMesh.add(bPillar);
+  const cPillar=new THREE.Mesh(new THREE.BoxGeometry(M(.07),M(.58),M(.07)),blackM);
+  cPillar.position.set(sx*M(.78),M(1.08),M(-1.06)); cPillar.rotation.x=.42; cabinMesh.add(cPillar);}
  const lightG=new THREE.BoxGeometry(M(.34),M(.14),M(.06));
  for(const sx of[-1,1]){const hl=new THREE.Mesh(lightG,new THREE.MeshBasicMaterial({color:0xfff2b0}));
   hl.position.set(sx*M(.58),M(.58),M(2.42));car.add(hl);
@@ -774,15 +816,15 @@ const interior=new THREE.Group(); interior.visible=false; car.add(interior); let
  const mirror=new THREE.Group();mirror.position.set(0,M(1.38),M(.58));interior.add(mirror);
  const mFrame=new THREE.Mesh(new THREE.BoxGeometry(M(.42),M(.13),M(.025)),trim);mirror.add(mFrame);
  const mGlass=new THREE.Mesh(new THREE.PlaneGeometry(M(.38),M(.10)),new THREE.MeshBasicMaterial({color:0xbfe3f2,side:THREE.DoubleSide}));mGlass.position.z=M(-.016);mGlass.rotation.y=Math.PI;mirror.add(mGlass);}
-const P={x:-64,z:211,yaw:Math.atan2(53,14),v:0,steer:0,pitch:0,roll:0,pitchRoad:0,rollRoad:0,grade:0,acc:0};
+const P={x:-64,z:211,yaw:Math.atan2(53,14),v:0,steer:0,pitch:0,roll:0,pitchRoad:0,rollRoad:0,grade:0,acc:0,carY:null};
 // Superficie de rodadura visual (relieve + tablero de puente) y pendiente
 // real bajo el coche: muestreo en los ejes delantero/trasero y en ambos
 // lados, para que el coche se incline como la carretera que pisa.
-const surfaceY=(x,z)=>roadSurfY(x,z)??(groundY(x,z)+deckLiftAt(x,z)+.004); // cota de la calzada dibujada
+const surfaceY=(x,z,refY=null)=>roadSurfY(x,z,refY)??(groundY(x,z)+deckLiftAt(x,z)+.004); // cota de la calzada dibujada, en el nivel del coche
 function roadSlope(x,z,yaw){
  const fx=Math.sin(yaw),fz=Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw),WB=1.45,TW=.82;
- const yF=surfaceY(x+fx*WB,z+fz*WB),yR=surfaceY(x-fx*WB,z-fz*WB);
- const yP=surfaceY(x+rx*TW,z+rz*TW),yM=surfaceY(x-rx*TW,z-rz*TW);
+ const yF=surfaceY(x+fx*WB,z+fz*WB,P.carY),yR=surfaceY(x-fx*WB,z-fz*WB,P.carY);
+ const yP=surfaceY(x+rx*TW,z+rz*TW,P.carY),yM=surfaceY(x-rx*TW,z-rz*TW,P.carY);
  // Cabeceo/balanceo VISUALES: la cota dibujada va exagerada xEXAG, así que
  // el ángulo sale de la superficie tal como se ve (morro arriba = pitch<0).
  const pitch=-Math.atan2(yF-yR,2*WB*S), roll=Math.atan2(yP-yM,2*TW*S);
@@ -882,7 +924,7 @@ function stepCar(dt){
  // plano del coche de esos 4 puntos (inclinación visible en rampas y
  // crestas, sin el retardo que lo dejaba horizontal flotando).
  const rx=Math.cos(P.yaw),rz=-Math.sin(P.yaw);
- const wh=wheelPivots.map(w=>surfaceY(P.x+fx*w.sz+rx*w.sx,P.z+fz*w.sz+rz*w.sx));
+ const wh=wheelPivots.map(w=>surfaceY(P.x+fx*w.sz+rx*w.sx,P.z+fz*w.sz+rz*w.sx,P.carY));
  const hF=(wh[0]+wh[1])/2,hR=(wh[2]+wh[3])/2,hRt=(wh[1]+wh[3])/2,hLt=(wh[0]+wh[2])/2;
  const pitchT=-Math.atan2(hF-hR,2.9*S),rollT=Math.atan2(hRt-hLt,1.64*S);
  const kSusp=1-Math.exp(-dt*16); // suspensión firme: sigue la rasante ya
@@ -895,6 +937,7 @@ function stepCar(dt){
  // demás bajan/suben con su recorrido de suspensión hasta tocar también.
  let carY=-1e9;const offs=wheelPivots.map(w=>S*(-w.sz*Math.sin(pitchTot)+w.sx*Math.sin(rollTot)));
  wheelPivots.forEach((w,i)=>{carY=Math.max(carY,wh[i]-offs[i]);});
+ P.carY=carY; // nivel actual: la próxima muestra se queda en este nivel (tablero o calle de debajo)
  car.position.set(P.x*S,carY,P.z*S);
  car.rotation.set(pitchTot,P.yaw,rollTot,'YXZ');
  wheelPivots.forEach((w,i)=>{
@@ -946,7 +989,7 @@ const traffic=[];
   traffic.push({g,theta:i*1.05+.4,r:i%2?13.2:10.6,v:4.2+(i%3)*.8});}}
 const CX=72,CZ=1197;
 function startSim(){Object.assign(SIM,{on:true,entered:false,done:false,ceda:null,indUsed:false,maxV:0,innerOK:0,innerN:0,outerOK:0,outerN:0,minApproach:99,progress:0});
- P.x=150;P.z=1194;P.yaw=-Math.PI/2;P.v=0;P.steer=0;gearSel='D';
+ P.x=150;P.z=1194;P.yaw=-Math.PI/2;P.v=0;P.steer=0;P.carY=null;P.pitchRoad=0;P.rollRoad=0;gearSel='D';
  document.querySelectorAll('#prnd button').forEach(x=>x.classList.toggle('on',x.dataset.g==='D'));document.getElementById('gear').textContent='D';
  traffic.forEach((t,i)=>{t.theta=.6+i*1.05;t.g.visible=true;});
  setDrive(false);closeCityCam();
