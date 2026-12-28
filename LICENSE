@@ -1,0 +1,55 @@
+Citi-DGT — All Rights Reserved / Todos los derechos reservados
+
+Copyright (c) 2026 Samuel (samuelsuazo41-afk)
+
+This repository and the Citi-DGT application are proprietary. All
+rights are reserved by the copyright holder.
+
+The source code, driving-simulation engine, scenarios, exercises,
+scoring rules, signalisation logic, interface, visual design, name
+and original content in this repository may be viewed only to
+evaluate the application. No permission is granted to copy, modify,
+distribute, sublicense, sell or commercially use any part of it, or
+to create derivative works or applications based on it, without prior
+written permission from the copyright holder.
+
+Viewing this repository or using the public demo does not grant any
+licence or right to reuse its code or original content.
+
+Third-party data is not claimed by this licence and remains under
+its own terms: map data is (c) OpenStreetMap contributors, available
+under the Open Database License (ODbL) 1.0, and elevation data is
+derived from SRTM via OpenTopoData. Attribution for that data must
+be retained as required by its respective licence.
+
+For licensing or acquisition enquiries, contact the copyright
+holder through this GitHub account.
+
+---
+
+Este repositorio y la aplicación Citi-DGT son propiedad del titular
+de los derechos. Todos los derechos están reservados.
+
+El código fuente, el motor de simulación de conducción, los
+escenarios, los ejercicios, las reglas de puntuación, la lógica de
+señalización, la interfaz, el diseño visual, el nombre y el
+contenido original de este repositorio pueden consultarse solo para
+evaluar la aplicación. No se concede ningún permiso para copiar,
+modificar, distribuir, sublicenciar, vender o utilizar
+comercialmente ninguna parte, ni para crear obras o aplicaciones
+derivadas, sin permiso previo y por escrito del titular de los
+derechos.
+
+Consultar este repositorio o utilizar la demostración pública no
+concede ninguna licencia ni ningún derecho de reutilización de su
+código o contenido original.
+
+Los datos de terceros no quedan reclamados por esta licencia y se
+rigen por sus propios términos: los datos cartográficos son
+(c) OpenStreetMap contributors, disponibles bajo la Open Database
+License (ODbL) 1.0, y los datos de elevación proceden de SRTM vía
+OpenTopoData. La atribución de esos datos debe mantenerse como exija
+su licencia respectiva.
+
+Para consultas de licencia o adquisición, contacta con el titular
+de los derechos a través de esta cuenta de GitHub.
