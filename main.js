@@ -2362,6 +2362,23 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,teacherDra
 {const dark=new THREE.MeshLambertMaterial({color:0x252a2e}),seatM=new THREE.MeshLambertMaterial({color:0x46525e}),trim=new THREE.MeshLambertMaterial({color:0x171b1e});
  const box=(parent,w,h,d,mat,x,y,z,rx=0)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(M(w),M(h),M(d)),mat);
   m.position.set(M(x),M(y),M(z));m.rotation.x=rx;parent.add(m);return m;};
+ // Caja con esquinas redondeadas (extrusión de rectángulo redondeado).
+ // Faltaba esta definición en v4.3: el módulo moría aquí y la pantalla
+ // quedaba negra con la interfaz viva. rot gira en X (pedales) o en Y
+ // (alas del salpicadero) según axis.
+ const rounded=(parent,w,h,d,r,mat,x,y,z,rot=0,axis='x')=>{
+  const rr=Math.max(0,Math.min(r,w/2,h/2)),hw=w/2-rr,hh=h/2-rr;
+  const sh=new THREE.Shape();
+  sh.moveTo(-hw,-h/2);sh.lineTo(hw,-h/2);sh.absarc(hw,-hh,rr,-Math.PI/2,0,false);
+  sh.lineTo(w/2,hh);sh.absarc(hw,hh,rr,0,Math.PI/2,false);
+  sh.lineTo(-hw,h/2);sh.absarc(-hw,hh,rr,Math.PI/2,Math.PI,false);
+  sh.lineTo(-w/2,-hh);sh.absarc(-hw,-hh,rr,Math.PI,Math.PI*1.5,false);
+  const g=new THREE.ExtrudeGeometry(sh,{depth:d,bevelEnabled:false,curveSegments:6});
+  g.translate(0,0,-d/2);g.scale(S,S,S);
+  const m=new THREE.Mesh(g,mat);
+  m.position.set(M(x),M(y),M(z));
+  if(axis==='y')m.rotation.y=rot;else m.rotation.x=rot;
+  parent.add(m);return m;};
  // ===== Interior moderno (coches actuales) =====
  // Salpicadero en capas: tapa blanda rebajada, banda decorativa, salidas
  // de aire finas y consola flotante. La pantalla va INTEGRADA en una
@@ -2379,7 +2396,7 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,teacherDra
  rounded(interior,.44,.05,.31,.025,trim,.50,.975,.60);     // tapa derecha
  rounded(interior,.42,.16,.05,.03,trim,.08,.91,.50);       // fondo de hornacina
  for(const sx of[-1,1])
-  rounded(interior,.30,.14,.22,.07,soft,sx*.70,.81,.52,sx*.42); // alas bajas
+  rounded(interior,.30,.14,.22,.07,soft,sx*.70,.81,.52,sx*.42,'y'); // alas bajas
  // Banda decorativa continua + luz ambiental fina bajo ella
  rounded(interior,1.24,.035,.025,.015,satin,0,.845,.455);
  box(interior,1.20,.012,.012,accent,0,.818,.452);
