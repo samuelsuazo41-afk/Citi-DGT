@@ -2271,7 +2271,7 @@ async function init(){
   layers.semaforos.add(pole,head,lamp,stopMesh,pedPole,pedHead,pedLamp);
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 100 % con espejos funcionales/movibles, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
@@ -2524,11 +2524,14 @@ const input={gas:0,brake:0,left:0,right:0};
 let driving=false, firstPerson=false, cityMode=true, camPos=new THREE.Vector3(0,30,34);
 // Ajuste de vista primera persona: altura de ojos, panorámica (FOV) y
 // mirada a los lados (botones o arrastrar sobre la pantalla). Se guarda.
-const viewAdj={eyeH:1.30,fov:100,yaw:0,yawTarget:0,mirrorC:0,mirrorS:0};
+const viewAdj={eyeH:1.30,fov:120,yaw:0,yawTarget:0,mirrorC:0,mirrorS:0,fovV:2};
 try{const saved=JSON.parse(localStorage.getItem('citiViewAdj')||'null');
  if(saved){viewAdj.eyeH=Math.max(1.05,Math.min(1.48,+saved.eyeH||1.30));
-  viewAdj.fov=Math.max(62,Math.min(100,+saved.fov||100));
-  if(viewAdj.fov>=94)viewAdj.fov=100; // panorámica al 100 % pedida: espejo derecho visible
+  // +20 % de panorámica sobre la escala anterior (100° -> 120°), una sola vez:
+  // fovV marca la escala nueva para no volver a escalar lo que elija después.
+  const rawFov=+saved.fov||100;
+  viewAdj.fov=saved.fovV===2?Math.max(74,Math.min(120,rawFov))
+   :(rawFov>=94?120:Math.max(74,Math.min(120,Math.round(rawFov*1.2))));
   viewAdj.mirrorC=Math.max(-20,Math.min(20,+saved.mirrorC||0));
   viewAdj.mirrorS=Math.max(-20,Math.min(20,+saved.mirrorS||0));}}catch(e){}
 {const eyeH=document.getElementById('eyeH'),eyeFov=document.getElementById('eyeFov'),mirC=document.getElementById('mirrorC'),mirS=document.getElementById('mirrorS');
