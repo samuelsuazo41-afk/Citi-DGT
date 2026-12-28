@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 const S=0.01, EXAG=0.45; // 1 unidad=100m; relieve exagerado x0.45 sobre cota mínima
 const app=document.getElementById('app');
-const renderer=new THREE.WebGLRenderer({antialias:true});
+const renderer=new THREE.WebGLRenderer({antialias:true,logarithmicDepthBuffer:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight);
 app.appendChild(renderer.domElement);
 const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9fd3e8);
@@ -365,7 +365,7 @@ async function init(){
  // Calles sin solapes: cada cinta se recorta al salir de la caja de su
  // cruce y cada nodo se cierra con UN polígono de unión (antes: cintas a
  // todo ancho cruzándose + disco en cada vértice, de ahí los solapes).
- {const pos=[],col=[],cAsf=new THREE.Color(0x33383d),cMain=new THREE.Color(0x2b2f36);
+ {const pos=[],col=[],cAsf=new THREE.Color(0x30353b),cMain=cAsf; // un solo asfalto: el cambio de clase se leía como corte en primera persona
   const armOf=(pt,ri,seg,ux,uz)=>{const node=roadArms.get(pt[0]+','+pt[1]);
    return node?node.arms.find(a=>a.ri===ri&&a.seg===seg&&Math.abs(a.ux-ux)<.01&&Math.abs(a.uz-uz)<.01):null;};
   data.roads.forEach((r,ri)=>{const c=['secondary','tertiary'].includes(r.c)?cMain:cAsf;
@@ -379,28 +379,43 @@ async function init(){
        const k=gx+','+gz;if(!deckGrid.has(k))deckGrid.set(k,[]);deckGrid.get(k).push(sg);}}
     const nodeA=roadArms.get(A[0]+','+A[1]),nodeB=roadArms.get(B[0]+','+B[1]);
     const armA=armOf(A,ri,i,ux,uz),armB=armOf(B,ri,i,-ux,-uz);
-    const d0=armA&&nodeA?armTrim(armA,nodeA.arms):0;
-    const d1=segL-(armB&&nodeB?armTrim(armB,nodeB.arms):0);
-    if(d1-d0<.3)continue; // tramo corto entre cruces: lo cierran los polígonos de unión
+    // Solape bajo el polígono de unión: antes la cinta terminaba justo
+    // en el recorte y en primera persona se veía la junta/desunión.
+    let d0=armA&&nodeA?Math.max(0,armTrim(armA,nodeA.arms)-2.5):0;
+    let d1=armB&&nodeB?Math.min(segL,segL-armTrim(armB,nodeB.arms)+2.5):segL;
+    if(d1-d0<.3){d0=0;d1=segL;} // tramo corto: entero bajo las uniones, sin hueco
     const steps=Math.max(1,Math.ceil((d1-d0)/8)),nx=-uz*w,nz=ux*w;
     for(let st=0;st<steps;st++){
      const da=d0+(d1-d0)*st/steps,db=d0+(d1-d0)*(st+1)/steps;
      const a=[A[0]+ux*da,A[1]+uz*da],b=[A[0]+ux*db,A[1]+uz*db];
      const la=bridgeLift(r,cum[i]+da,Ltot),lb=bridgeLift(r,cum[i]+db,Ltot);
      const q=[[a[0]+nx,a[1]+nz,la],[a[0]-nx,a[1]-nz,la],[b[0]-nx,b[1]-nz,lb],[b[0]+nx,b[1]+nz,lb]]
-       .map(pt=>[pt[0]*S,groundY(pt[0],pt[1])+.004+(ri%16)*.000004+pt[2],pt[1]*S]);
+       .map(pt=>[pt[0]*S,groundY(pt[0],pt[1])+.004+pt[2],pt[1]*S]);
      tri(pos,q[0],q[1],q[2]);tri(pos,q[0],q[2],q[3]);
      for(let k=0;k<6;k++)col.push(c.r,c.g,c.b);}}});
+  // Discos de asfalto en vértices internos: dos cintas rectangulares en
+  // una curva dejaban una cuña sin asfaltar (corte visible a ras de suelo).
+  data.roads.forEach((r,ri)=>{const cum=[0];
+   for(let i=1;i<r.pts.length;i++)cum.push(cum[i-1]+Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]));
+   const Ltot=cum[cum.length-1];
+   for(let i=1;i<r.pts.length-1;i++){const pt=r.pts[i];
+    const h=Math.max(halfAt(r,ri,i-1),halfAt(r,ri,i)),lift=bridgeLift(r,cum[i],Ltot);
+    const cy=groundY(pt[0],pt[1])+.00412+lift;
+    for(let k=0;k<14;k++){const a1=k/14*6.2832,a2=(k+1)/14*6.2832;
+     const p=[pt[0]+Math.cos(a1)*h,pt[1]+Math.sin(a1)*h],q=[pt[0]+Math.cos(a2)*h,pt[1]+Math.sin(a2)*h];
+     tri(pos,[pt[0]*S,cy,pt[1]*S],
+       [p[0]*S,groundY(p[0],p[1])+.00412+lift,p[1]*S],
+       [q[0]*S,groundY(q[0],q[1])+.00412+lift,q[1]*S]);
+     for(let j=0;j<3;j++)col.push(cAsf.r,cAsf.g,cAsf.b);}}});
   // Polígono de unión por nodo: vértices = bordes de cada brazo a su
   // distancia de recorte, ordenados por ángulo, abanico desde el centro.
   // Fondo de saco: semicírculo. Altura 6 cm sobre la cinta: tapa la junta
   // sin flotar; jitter por nodo para que dos uniones vecinas no hagan z-fight.
-  let nodeIdx=0;
   for(const {pt,arms} of roadArms.values()){
-   const jitter=(nodeIdx++%16)*.000004;
+   const jitter=0;
    const c=arms.some(a=>['secondary','tertiary'].includes(a.c))?cMain:cAsf;
    const lift=Math.max(...arms.map(a=>a.lift));
-   const cy=groundY(pt[0],pt[1])+.0046+lift+jitter;
+   const cy=groundY(pt[0],pt[1])+.00425+lift+jitter;
    const verts=[];
    if(arms.length===1){const a=arms[0],h=halfAt(data.roads[a.ri],a.ri,a.seg);
     for(let k=0;k<=8;k++){const th=a.ang+Math.PI/2+Math.PI*k/8;
@@ -412,8 +427,8 @@ async function init(){
     verts.sort((p,q)=>Math.atan2(p[1]-pt[1],p[0]-pt[0])-Math.atan2(q[1]-pt[1],q[0]-pt[0]));}
    for(let k=0;k<verts.length;k++){const p=verts[k],q=verts[(k+1)%verts.length];
     tri(pos,[pt[0]*S,cy,pt[1]*S],
-      [p[0]*S,groundY(p[0],p[1])+.0046+lift+jitter,p[1]*S],
-      [q[0]*S,groundY(q[0],q[1])+.0046+lift+jitter,q[1]*S]);
+      [p[0]*S,groundY(p[0],p[1])+.00425+lift+jitter,p[1]*S],
+      [q[0]*S,groundY(q[0],q[1])+.00425+lift+jitter,q[1]*S]);
     for(let j=0;j<3;j++)col.push(c.r,c.g,c.b);}}
   // Pretiles y pilas de puente
   {const cRail=new THREE.Color(0xb9b2a2),cPier=new THREE.Color(0x9a9484);
@@ -962,7 +977,7 @@ async function init(){
    {stopSigns:items.stop.length,yieldSigns:items.give_way.length,
     speedSigns:items.speed.length,noEntrySigns:items.noentry.length});
   const all=[...items.stop,...items.give_way,...items.speed,...items.noentry];
-  const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0006,.0006,.028,5),
+  const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0004,.0004,.028,6),
    new THREE.MeshLambertMaterial({color:0x777777}),Math.max(1,all.length));
   const m=new THREE.Matrix4(),one=new THREE.Vector3(1,1,1);
   all.forEach((it,i)=>{const y=groundY(it.x,it.z)+deckLiftAt(it.x,it.z);
@@ -974,25 +989,32 @@ async function init(){
    return new THREE.ShapeGeometry(sh);};
   const oct=[];for(let i=0;i<8;i++){const a=Math.PI/8+i*Math.PI/4;
    oct.push([Math.cos(a)*.32,Math.sin(a)*.32]);}
-  const place=(mesh,list,h=.026,fwd=.02)=>{list.forEach((it,i)=>{
+  const place=(mesh,list,h=.026,fwd=.11)=>{list.forEach((it,i)=>{
    const y=groundY(it.x,it.z)+deckLiftAt(it.x,it.z);
    const yaw=Math.atan2(it.fx,it.fz);
    const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,yaw,0));
    m.compose(new THREE.Vector3((it.x+it.fx*fwd)*S,y+h,(it.z+it.fz*fwd)*S),q,one);mesh.setMatrixAt(i,m);});
    mesh.instanceMatrix.needsUpdate=true;layers.vertical.add(mesh);};
   const basic=(geo,color,n)=>new THREE.InstancedMesh(geo,
-   new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide}),Math.max(1,n));
-  place(basic(shapeGeo(oct),0xd92323,items.stop.length),items.stop);
-  place(basic(shapeGeo(oct.map(q=>[q[0]*.82,q[1]*.82])),0xffffff,items.stop.length),items.stop,.026,.05);
-  const tri=[[-.36,.30],[.36,.30],[0,-.34]];
-  place(basic(shapeGeo(tri),0xd92323,items.give_way.length),items.give_way);
-  place(basic(shapeGeo(tri.map(q=>[q[0]*.68,q[1]*.68+.05])),0xffffff,items.give_way.length),items.give_way,.026,.05);
+   new THREE.MeshBasicMaterial({color,side:THREE.FrontSide}),Math.max(1,n));
+  const tri=[[-.36,.30],[0,-.34],[.36,.30]]; // CCW: cara hacia el conductor
   const discGeo=new THREE.CircleGeometry(.0032,20);
+  // Dorso gris: desde detrás solo se ve el reverso y el poste, nunca
+  // el número espejado ni el poste atravesando la cara del conductor.
+  const flipped=list=>list.map(it=>({...it,fx:-it.fx,fz:-it.fz}));
+  place(basic(shapeGeo(oct),0x8a8f94,items.stop.length),flipped(items.stop),.026,.09);
+  place(basic(shapeGeo(tri),0x8a8f94,items.give_way.length),flipped(items.give_way),.026,.09);
+  place(basic(discGeo,0x8a8f94,items.noentry.length),flipped(items.noentry),.026,.09);
+  place(basic(discGeo,0x8a8f94,items.speed.length),flipped(items.speed),.026,.09);
+  place(basic(shapeGeo(oct),0xd92323,items.stop.length),items.stop);
+  place(basic(shapeGeo(oct.map(q=>[q[0]*.82,q[1]*.82])),0xffffff,items.stop.length),items.stop,.026,.14);
+  place(basic(shapeGeo(tri),0xd92323,items.give_way.length),items.give_way);
+  place(basic(shapeGeo(tri.map(q=>[q[0]*.68,q[1]*.68+.05])),0xffffff,items.give_way.length),items.give_way,.026,.14);
   place(basic(discGeo,0xd92323,items.noentry.length),items.noentry);
-  place(basic(new THREE.PlaneGeometry(.0048,.0013),0xffffff,items.noentry.length),items.noentry,.026,.05);
+  place(basic(new THREE.PlaneGeometry(.0048,.0013),0xffffff,items.noentry.length),items.noentry,.026,.14);
   // Límite: disco blanco + anillo rojo + número (textura por valor)
   place(basic(discGeo,0xffffff,items.speed.length),items.speed);
-  place(basic(new THREE.RingGeometry(.0025,.0032,20),0xd92323,items.speed.length),items.speed,.026,.05);
+  place(basic(new THREE.RingGeometry(.0025,.0032,20),0xd92323,items.speed.length),items.speed,.026,.14);
   const bySpeed=new Map();
   items.speed.forEach(it=>{if(!bySpeed.has(it.v))bySpeed.set(it.v,[]);
    bySpeed.get(it.v).push(it);});
@@ -1002,9 +1024,9 @@ async function init(){
    cx.textAlign='center';cx.textBaseline='middle';cx.fillText(String(v),48,50);
    const tex=new THREE.CanvasTexture(cv);
    const mesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(.0042,.0042),
-    new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide}),
+    new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.FrontSide}),
     Math.max(1,list.length));
-   place(mesh,list,.026,.08);}}
+   place(mesh,list,.026,.17);}}
  // ===== Sistema semafórico de circulación =====
  // 128 puntos OSM -> cruces por proximidad (enlace simple 40 m). Cada semáforo
  // se asocia a su acceso (calle más cercana, sentido hacia el centro del cruce),
@@ -1192,7 +1214,7 @@ async function init(){
   layers.semaforos.add(pole,head,lamp,stopMesh,pedPole,pedHead,pedLamp);
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria (límites y sentido prohibido derivados, marcados inferido)`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona con altura/panorámica ajustables`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
@@ -1355,13 +1377,43 @@ function roadSlope(x,z,yaw){
 }
 const input={gas:0,brake:0,left:0,right:0};
 let driving=false, firstPerson=false, cityMode=true, camPos=new THREE.Vector3(0,30,34);
+// Ajuste de vista primera persona: altura de ojos, panorámica (FOV) y
+// mirada a los lados (botones o arrastrar sobre la pantalla). Se guarda.
+const viewAdj={eyeH:1.30,fov:80,yaw:0,yawTarget:0};
+try{const saved=JSON.parse(localStorage.getItem('citiViewAdj')||'null');
+ if(saved){viewAdj.eyeH=Math.max(1.05,Math.min(1.48,+saved.eyeH||1.30));
+  viewAdj.fov=Math.max(62,Math.min(94,+saved.fov||80));}}catch(e){}
+{const eyeH=document.getElementById('eyeH'),eyeFov=document.getElementById('eyeFov');
+ const show=()=>{document.getElementById('eyeVal').textContent=viewAdj.eyeH.toFixed(2)+' m';
+  document.getElementById('fovVal').textContent=viewAdj.fov+'°';};
+ eyeH.value=viewAdj.eyeH;eyeFov.value=viewAdj.fov;show();
+ const save=()=>{try{localStorage.setItem('citiViewAdj',JSON.stringify(viewAdj));}catch(e){}};
+ eyeH.oninput=()=>{viewAdj.eyeH=+eyeH.value;show();save();};
+ eyeFov.oninput=()=>{viewAdj.fov=+eyeFov.value;show();save();};
+ const hold=(id,v)=>{const b=document.getElementById(id);
+  const on=e=>{e.preventDefault();viewAdj.yawTarget=v;};
+  const off=e=>{e.preventDefault();if(viewAdj.yawTarget===v)viewAdj.yawTarget=0;};
+  b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);
+  b.addEventListener('pointerleave',off);b.addEventListener('pointercancel',off);};
+ hold('lookL',.65);hold('lookR',-.65);
+ document.getElementById('lookC').onclick=()=>{viewAdj.yawTarget=0;viewAdj.yaw=0;};
+ // Arrastrar en primera persona = girar la cabeza; al soltar, al frente.
+ let dragLook=null;
+ renderer.domElement.addEventListener('pointerdown',e=>{
+  if(firstPerson)dragLook={x:e.clientX,yaw:viewAdj.yawTarget};});
+ renderer.domElement.addEventListener('pointermove',e=>{
+  if(dragLook&&firstPerson)viewAdj.yawTarget=Math.max(-.9,Math.min(.9,
+   dragLook.yaw+(dragLook.x-e.clientX)/220));});
+ const endLook=()=>{if(dragLook){dragLook=null;viewAdj.yawTarget=0;}};
+ renderer.domElement.addEventListener('pointerup',endLook);
+ renderer.domElement.addEventListener('pointercancel',endLook);}
 const hud=document.getElementById('hud');let gearSel='D',wheelSteer=null;
 function syncModes(){document.getElementById('vCity').classList.toggle('on',cityMode&&!driving&&!firstPerson);
  document.getElementById('vDrive').classList.toggle('on',driving);
  document.getElementById('vFirst').classList.toggle('on',firstPerson);}
 function setDrive(on){driving=on;if(on){firstPerson=false;cityMode=false;}syncFP();syncModes();controls.enabled=!on&&!firstPerson;
  if(on){const b=P.yaw+Math.PI;camPos.set((P.x+Math.sin(b)*10)*S,surfaceY(P.x+Math.sin(b)*10,P.z+Math.cos(b)*10)+M(4),(P.z+Math.cos(b)*10)*S);}}
-function syncFP(){fpFrame.visible=firstPerson;syncModes();if(cabinMesh)cabinMesh.visible=!firstPerson;controls.enabled=!driving&&!firstPerson;document.getElementById('vFirst').classList.toggle('on',firstPerson);
+function syncFP(){fpFrame.visible=firstPerson;document.getElementById('viewAdjust').classList.toggle('on',firstPerson);syncModes();if(cabinMesh)cabinMesh.visible=!firstPerson;controls.enabled=!driving&&!firstPerson;document.getElementById('vFirst').classList.toggle('on',firstPerson);
  // Plano cercano: en primera persona el interior está a <1 m (0,01 u.);
  // con el near general de 0,1 u. (10 m) volante y tablero se recortaban.
  camera.near=firstPerson?.0008:.01;camera.updateProjectionMatrix();}
@@ -1478,10 +1530,14 @@ function stepCar(dt){
   // (banqueta ~0,56 m + torso), cabeza sobre el respaldo delantero,
   // volante y tablero abajo en el encuadre y capó delante, como un
   // conductor real. Mirada casi horizontal, pelín hacia la calzada.
-  camera.position.copy(car.localToWorld(new THREE.Vector3(M(.42),M(1.18),M(-.02))));
+  viewAdj.yaw+=(viewAdj.yawTarget-viewAdj.yaw)*Math.min(1,dt*7);
+  const eye=new THREE.Vector3(M(.42),M(viewAdj.eyeH),M(-.02));
+  camera.position.copy(car.localToWorld(eye.clone()));
   camera.up.set(0,1,0).applyQuaternion(car.quaternion);
-  camera.lookAt(car.localToWorld(new THREE.Vector3(M(.42),M(1.04),M(20))));
-  if(camera.fov!==72){camera.fov=72;camera.updateProjectionMatrix();}
+  const look=new THREE.Vector3(M(.42)+Math.sin(viewAdj.yaw)*M(20),
+   M(viewAdj.eyeH-.14),M(-.02)+Math.cos(viewAdj.yaw)*M(20));
+  camera.lookAt(car.localToWorld(look));
+  if(camera.fov!==viewAdj.fov){camera.fov=viewAdj.fov;camera.updateProjectionMatrix();}
  } else if(driving){
   camera.up.set(0,1,0);
   const back=P.yaw+Math.PI, dist=10+Math.abs(P.v)*.22;
