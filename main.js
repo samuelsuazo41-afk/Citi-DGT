@@ -754,7 +754,7 @@ async function init(){
   data.roads.forEach((r,ri)=>{const total=(r.lf||0)+(r.lb||0);
    if(!total||r.c==='service')return;
    const laneW=r.rbLanes?r.rbPaintW/r.rbLanes:Math.min(Math.max(r.lane_w||3,3),r.w/total),
-    carW=r.rbLanes?r.rbPaintW:total*laneW,y=.0032; // carril pintado = carril físico, sin carril exterior recortado
+    carW=r.rbLanes?r.rbPaintW:total*laneW,y=.0054; // pintura SOBRE el pavimento unificado: cinta .0040, discos .00412 y unión .00425 (v3.6 la tapó al unificar; polygonOffset no basta con profundidad logarítmica)
    const cum=[0];for(let i=1;i<r.pts.length;i++)cum.push(cum[i-1]+Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]));
    for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1],L=cum[i+1]-cum[i];if(L<2)continue;
     const ux=(B[0]-A[0])/L,uz=(B[1]-A[1])/L;
@@ -818,7 +818,7 @@ async function init(){
      for(let k=0;k<n;k++){const t=(k+.5)/n,mx=A[0]+(B[0]-A[0])*t,mz=A[1]+(B[1]-A[1])*t;
       let rx=mx-c.x,rz=mz-c.z;const rl=Math.hypot(rx,rz)||1;rx/=rl;rz/=rl;
       const tx=rz,tz=-rx,offs=r.rbLanes===2?[-r.rbPaintW/4,r.rbPaintW/4]:[0]; // centro exacto de cada carril
-      for(const off of offs){arrow(mx+rx*off,mz+rz*off,tx,tz,'through',.0037);
+      for(const off of offs){arrow(mx+rx*off,mz+rz*off,tx,tz,'through',.0057);
        sigCounts.roundaboutArrows++;}}}}
    // Entradas: segmento cuyo extremo toca el anillo; flecha en cada
    // carril de llegada, ~13 m antes del acceso, apuntando a la rotonda.
@@ -837,14 +837,14 @@ async function init(){
       const entry=endB?Array.from({length:r.lf||0},(_,k)=>(r.lb||0)+k)
                       :Array.from({length:r.lb||0},(_,k)=>k);
       for(const k of entry){const off=-carW/2+(k+.5)*laneW;
-       arrow(cx+nx*off,cz+nz*off,endB?ux:-ux,endB?uz:-uz,'through',.0037);
+       arrow(cx+nx*off,cz+nz*off,endB?ux:-ux,endB?uz:-uz,'through',.0057);
        sigCounts.roundaboutEntryArrows++;}
       // Salida: flecha en cada carril que abandona el anillo, alineada
       // con su centro y apuntando fuera de la rotonda.
       const exit=endB?Array.from({length:r.lb||0},(_,k)=>k)
                      :Array.from({length:r.lf||0},(_,k)=>(r.lb||0)+k);
       for(const k of exit){const off=-carW/2+(k+.5)*laneW;
-       arrow(cx+nx*off,cz+nz*off,endB?-ux:ux,endB?-uz:uz,'through',.0037);
+       arrow(cx+nx*off,cz+nz*off,endB?-ux:ux,endB?-uz:uz,'through',.0057);
        sigCounts.roundaboutExitArrows++;}}}});}
   // Ceda/stop pintados en el suelo en los 18+6 puntos OSM: triángulo y
   // línea discontinua (ceda) o línea de detención + STOP (stop), solo
@@ -869,7 +869,7 @@ async function init(){
    const offC=fwd?(carW/2-(r.lf*laneW)/2):(-carW/2+(r.lb*laneW)/2),
     halfW=((fwd?r.lf:r.lb)*laneW)/2-.15;
    if(halfW<.6)continue;
-   const cx=sg.x-ux*3.2,cz=sg.z-uz*3.2,y=.0036;
+   const cx=sg.x-ux*3.2,cz=sg.z-uz*3.2,y=.0056;
    if(sg.k==='stop'){
     quad([cx-ux*.28,cz-uz*.28],[cx+ux*.28,cz+uz*.28],offC,halfW,white,y);
     stopWord(cx-ux*4.6+nx*offC,cz-uz*4.6+nz*offC,ux,uz,y);
@@ -890,8 +890,8 @@ async function init(){
    const dx=best.b[0]-best.a[0],dz=best.b[1]-best.a[1],L=Math.hypot(dx,dz)||1,ux=dx/L,uz=dz/L;
    const total=(best.r.lf||0)+(best.r.lb||0),carW=Math.min(best.r.w,total*Math.max(best.r.lane_w||3,3));
    for(let off=-carW/2+.65;off<carW/2-.35;off+=1.3)
-    quad([sg.x-ux*1.35,sg.z-uz*1.35],[sg.x+ux*1.35,sg.z+uz*1.35],off,.30,white,.0034);}
-  layers.senalizacion.add(new THREE.Mesh(merged(pos,col),new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3})));}
+    quad([sg.x-ux*1.35,sg.z-uz*1.35],[sg.x+ux*1.35,sg.z+uz*1.35],off,.30,white,.0055);}
+  layers.senalizacion.add(new THREE.Mesh(merged(pos,col),new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4})));}
  // Vertical reglamentaria básica a escala real (v3.3):
  // - STOP octogonal y ceda triangular invertido en puntos OSM (18+6),
  //   orientados al conductor que se aproxima, poste en acera derecha.
@@ -1156,11 +1156,11 @@ async function init(){
              [it.stopX+nx*o1-it.hx*.22,it.stopZ+nz*o1-it.hz*.22],
              [it.stopX+nx*o1+it.hx*.22,it.stopZ+nz*o1+it.hz*.22],
              [it.stopX+nx*o0+it.hx*.22,it.stopZ+nz*o0+it.hz*.22]]
-    .map(pt=>[pt[0]*S,groundY(pt[0],pt[1])+.0036+deckLiftAt(pt[0],pt[1]),pt[1]*S]);
+    .map(pt=>[pt[0]*S,groundY(pt[0],pt[1])+.0056+deckLiftAt(pt[0],pt[1]),pt[1]*S]); // detención sobre pavimento unificado
    tri(stopPos,qd[0],qd[1],qd[2]);tri(stopPos,qd[0],qd[2],qd[3]);
    for(let k=0;k<6;k++)stopCol.push(white.r,white.g,white.b);});
   const stopMesh=new THREE.Mesh(merged(stopPos,stopCol),
-   new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}));
+   new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}));
   // peatonal: en ambas esquinas del paso de cebra (sobre la acera, fuera de
   // la calzada), cabezal mirando al peatón que espera en la acera de enfrente
   const crossings=(data.signs||[]).filter(x=>x.k==='crossing'),pedItems=[];
