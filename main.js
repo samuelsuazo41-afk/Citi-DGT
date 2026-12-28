@@ -39,6 +39,7 @@ for(const [id,x,w,h] of [['left',-.68,.34,.15],['center',0,.58,.17],['right',.68
  const quad=new THREE.Mesh(new THREE.PlaneGeometry(w,h),
   new THREE.MeshBasicMaterial({map:mirrorSys.find(m=>m.id===id).rt.texture,depthTest:false}));
  quad.position.set(x,.60,0); mirrorOverlay.add(quad);}
+const signMats=[]; const signMat=m=>{m.userData.base=m.color.clone();m.color.copy(m.userData.base).multiplyScalar(1.12);signMats.push(m);return m;};
 let relief=null; const buildingPolys=[]; const bGrid=new Map();
 function groundY(x,z){ // metros locales -> altura visual en unidades
  if(!relief) return 0; const {grid,elev_m}=relief; const min=Math.min(...elev_m);
@@ -1439,6 +1440,23 @@ async function init(){
      if(arm.entry>0&&exits.length){
       const label=exits.map(e=>e.num+'ª '+(shortName(e.name)||'salida')).join('|');
       beforeNode(arm.r,arm.end,58,'S-200',label,4,20);
+      // Panel grande en la ISLETA central mirando a esta entrada: se lee
+      // la salida sin buscar el poste, bajo (centro 1,35 m) y dentro de
+      // la isleta (62 % del radio, centro 1,35 m) sin tapar el anillo.
+      const ringR=Math.max(...pts.map(q=>Math.hypot(q[0]-cx,q[1]-cz)));
+      const islandR=ringR-4.6;
+      if(islandR>=4.5&&exits.length>=2){
+       const ux=(arm.node[0]-cx)/(Math.hypot(arm.node[0]-cx,arm.node[1]-cz)||1),
+             uz=(arm.node[1]-cz)/(Math.hypot(arm.node[0]-cx,arm.node[1]-cz)||1);
+       addExtra('S-200',{x:cx+ux*islandR*.62,z:cz+uz*islandR*.62,
+        fx:-arm.dirIn[0],fz:-arm.dirIn[1],back:1},4,label,0,
+        {island:true,fixed:true,h:.0135});
+       // Señal reglamentaria en la isleta verde, junto al panel y baja
+       // (centro 1,15 m): R-402 sentido giratorio mirando a la entrada,
+       // dentro de la isleta, sin tapar anillo ni circulación.
+       items.giratorio.push({x:cx+ux*islandR*.62-uz*1.08,
+        z:cz+uz*islandR*.62+ux*1.08,fx:-arm.dirIn[0],fz:-arm.dirIn[1],
+        v:'R-402',code:'R-402',prio:1,back:1,fixed:true,h:.0115});}
       if(arm.entry>=2)beforeNode(arm.r,arm.end,40,'S-203',
        '1ª →|2ª-3ª ↑',4,20);
       // R-401b paso obligatorio por la derecha, mismo poste que
@@ -1684,6 +1702,7 @@ async function init(){
   const codeCounts={};for(const it of allItems)codeCounts[it.code]=(codeCounts[it.code]||0)+1;
   const poles=[];
   for(const it of[...allItems].sort((a,b)=>(a.prio??4)-(b.prio??4))){
+   if(it.fixed){it.slot=0;continue;} // panel de isleta: posición propia
    let pole=null;
    for(const q of poles){
     if(Math.hypot(q.x-it.x,q.z-it.z)>9)continue;
@@ -1694,7 +1713,7 @@ async function init(){
    if(!pole){pole={x:it.x,z:it.z,fx:it.fx,fz:it.fz,slots:[1,0],members:[]};
     poles.push(pole);it.slot=0;}
    it.x=pole.x;it.z=pole.z;it.pole=pole;pole.members.push(it);
-   it.h=[.030,.022,.0145][it.slot];}
+   it.h=[.031,.023,.015][it.slot];}
   window.__citiVertical={...vCounts,
    stop:items.stop.length,yieldTotal:items.give_way.length,
    speed:items.speed.length,noEntry:items.noentry.length,
@@ -1764,7 +1783,7 @@ async function init(){
    m.compose(new THREE.Vector3((it.x+it.fx*fwd)*S,y+h,(it.z+it.fz*fwd)*S),q,one);mesh.setMatrixAt(i,m);});
    mesh.instanceMatrix.needsUpdate=true;layers.vertical.add(mesh);};
   const basic=(geo,color,n)=>new THREE.InstancedMesh(geo,
-   new THREE.MeshBasicMaterial({color,side:THREE.FrontSide}),Math.max(1,n));
+   signMat(new THREE.MeshBasicMaterial({color,side:THREE.FrontSide})),Math.max(1,n));
   const tri=[[-.36,.30],[0,-.34],[.36,.30]]; // CCW: cara hacia el conductor
   const discGeo=new THREE.CircleGeometry(.0032,20);
   // Dorso gris: desde detrás solo se ve el reverso y el poste, nunca
@@ -1774,45 +1793,56 @@ async function init(){
   place(basic(shapeGeo(tri),0x8a8f94,items.give_way.length),flipped(items.give_way),.026,.09);
   place(basic(discGeo,0x8a8f94,items.noentry.length),flipped(items.noentry),.026,.09);
   place(basic(discGeo,0x8a8f94,items.speed.length),flipped(items.speed),.026,.09);
-  place(basic(shapeGeo(oct),0xd92323,items.stop.length),items.stop);
+  // Halo blanco retrorreflectante: despega la señal de cielo/edificios/noche
+ // sin cambiar el pictograma oficial (rojo/azul/amarillo saturados).
+ place(basic(shapeGeo(oct.map(q=>[q[0]*1.16,q[1]*1.16])),0xffffff,items.stop.length),items.stop,.026,.100);
+ place(basic(shapeGeo(tri.map(q=>[q[0]*1.18,q[1]*1.18-.02])),0xffffff,items.give_way.length),items.give_way,.026,.100);
+ place(basic(new THREE.CircleGeometry(.00375,24),0xffffff,items.noentry.length),items.noentry,.026,.100);
+ place(basic(new THREE.CircleGeometry(.00375,24),0xffffff,items.speed.length),items.speed,.026,.100);
+ place(basic(shapeGeo(oct),0xe30613,items.stop.length),items.stop);
   place(basic(shapeGeo(oct.map(q=>[q[0]*.82,q[1]*.82])),0xffffff,items.stop.length),items.stop,.026,.14);
-  place(basic(shapeGeo(tri),0xd92323,items.give_way.length),items.give_way);
+  place(basic(shapeGeo(tri),0xe30613,items.give_way.length),items.give_way);
   place(basic(shapeGeo(tri.map(q=>[q[0]*.68,q[1]*.68+.05])),0xffffff,items.give_way.length),items.give_way,.026,.14);
-  place(basic(discGeo,0xd92323,items.noentry.length),items.noentry);
+  place(basic(discGeo,0xe30613,items.noentry.length),items.noentry);
   place(basic(new THREE.PlaneGeometry(.0048,.0013),0xffffff,items.noentry.length),items.noentry,.026,.14);
   // Límite: disco blanco + anillo rojo + número (textura por valor)
   place(basic(discGeo,0xffffff,items.speed.length),items.speed);
-  place(basic(new THREE.RingGeometry(.0025,.0032,20),0xd92323,items.speed.length),items.speed,.026,.14);
+  place(basic(new THREE.RingGeometry(.00245,.0032,24),0xe30613,items.speed.length),items.speed,.026,.14);
   const bySpeed=new Map();
   items.speed.forEach(it=>{if(!bySpeed.has(it.v))bySpeed.set(it.v,[]);
    bySpeed.get(it.v).push(it);});
   for(const [v,list] of bySpeed){
-   const cv=document.createElement('canvas');cv.width=cv.height=96;
-   const cx=cv.getContext('2d');cx.fillStyle='#111';cx.font='bold 52px system-ui';
-   cx.textAlign='center';cx.textBaseline='middle';cx.fillText(String(v),48,50);
-   const tex=new THREE.CanvasTexture(cv);
+   const cv=document.createElement('canvas');cv.width=cv.height=192;
+   const cx=cv.getContext('2d');cx.fillStyle='#111';cx.font='bold 104px system-ui';
+   cx.textAlign='center';cx.textBaseline='middle';cx.fillText(String(v),96,100);
+   const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
    const mesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(.0042,.0042),
-    new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.FrontSide}),
+    signMat(new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.FrontSide})),
     Math.max(1,list.length));
    place(mesh,list,.026,.17);}
   // Pictogramas DGT en lienzo (una textura por tipo/variante, instanciado):
   // obligación azul, prohibición giro, peligro triangular e indicación.
   const signTex=draw=>{const cv=document.createElement('canvas');
-   cv.width=cv.height=128;const c=cv.getContext('2d');draw(c);
-   const t=new THREE.CanvasTexture(cv);t.anisotropy=4;return t;};
+   cv.width=cv.height=256;const c=cv.getContext('2d');c.scale(2,2);draw(c);
+   const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;};
   const arrowDraw=(c,x,y,ang,len=42,w=13,color='#fff')=>{
    c.save();c.translate(x,y);c.rotate(ang);c.fillStyle=color;
    c.fillRect(-w/2,-len/2,w,len*.62);
    c.beginPath();c.moveTo(0,-len/2-14);c.lineTo(w*1.15,-len/2+12);
    c.lineTo(-w*1.15,-len/2+12);c.closePath();c.fill();c.restore();};
-  const blueDisc=(c)=>{c.fillStyle='#1450a0';c.beginPath();
-   c.arc(64,64,60,0,7);c.fill();c.strokeStyle='#fff';c.lineWidth=5;
-   c.beginPath();c.arc(64,64,56,0,7);c.stroke();};
-  const blueSquare=c=>{c.fillStyle='#1450a0';c.fillRect(4,4,120,120);
-   c.strokeStyle='#fff';c.lineWidth=5;c.strokeRect(9,9,110,110);};
+  const blueDisc=(c)=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,63,0,7);c.fill();
+   c.fillStyle='#004b9b';c.beginPath();c.arc(64,64,59,0,7);c.fill();
+   c.strokeStyle='#111';c.lineWidth=3;c.beginPath();c.arc(64,64,61,0,7);c.stroke();
+   c.strokeStyle='#fff';c.lineWidth=5;c.beginPath();c.arc(64,64,54,0,7);c.stroke();};
+  const blueSquare=c=>{c.fillStyle='#fff';c.fillRect(1,1,126,126);
+   c.fillStyle='#004b9b';c.fillRect(5,5,118,118);
+   c.strokeStyle='#111';c.lineWidth=3;c.strokeRect(3,3,122,122);
+   c.strokeStyle='#fff';c.lineWidth=5;c.strokeRect(10,10,108,108);};
   const dangerTri=c=>{c.fillStyle='#fff';c.beginPath();
-   c.moveTo(64,8);c.lineTo(122,112);c.lineTo(6,112);c.closePath();c.fill();
-   c.strokeStyle='#d92323';c.lineWidth=13;c.stroke();};
+   c.moveTo(64,4);c.lineTo(126,116);c.lineTo(2,116);c.closePath();c.fill();
+   c.strokeStyle='#111';c.lineWidth=4;c.stroke();
+   c.beginPath();c.moveTo(64,10);c.lineTo(120,111);c.lineTo(8,111);c.closePath();
+   c.fillStyle='#fff';c.fill();c.strokeStyle='#e30613';c.lineWidth=14;c.stroke();};
   const pedDraw=(c,x,y,s,color='#111')=>{c.fillStyle=color;c.strokeStyle=color;
    c.beginPath();c.arc(x,y-22*s,7*s,0,7);c.fill();c.lineWidth=7*s;c.lineCap='round';
    c.beginPath();c.moveTo(x,y-14*s);c.lineTo(x-3*s,y+8*s);
@@ -1832,11 +1862,11 @@ async function init(){
     arrowDraw(c,84,72,Math.PI/2,36,11);},
    'noturn-left':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,60,0,7);c.fill();
     arrowDraw(c,64,70,-Math.PI/2,42,13,'#111');
-    c.strokeStyle='#d92323';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();
+    c.strokeStyle='#e30613';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();
     c.beginPath();c.moveTo(24,104);c.lineTo(104,24);c.stroke();},
    'noturn-right':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,60,0,7);c.fill();
     arrowDraw(c,64,70,Math.PI/2,42,13,'#111');
-    c.strokeStyle='#d92323';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();
+    c.strokeStyle='#e30613';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();
     c.beginPath();c.moveTo(24,104);c.lineTo(104,24);c.stroke();},
    'giratorio':c=>{blueDisc(c);c.strokeStyle='#fff';c.lineWidth=11;
     c.beginPath();c.arc(64,64,30,Math.PI*.15,Math.PI*1.55);c.stroke();
@@ -1846,7 +1876,7 @@ async function init(){
     pedDraw(c,64,62,.82);c.fillStyle='#111';
     for(let i=0;i<3;i++)c.fillRect(34+i*22,96,13,7);},
    'bus':c=>{blueSquare(c);c.fillStyle='#fff';c.fillRect(28,26,72,62);
-    c.fillStyle='#1450a0';c.fillRect(35,34,58,24);c.fillRect(35,66,16,12);
+    c.fillStyle='#004b9b';c.fillRect(35,34,58,24);c.fillRect(35,66,16,12);
     c.fillRect(77,66,16,12);c.fillStyle='#fff';
     c.beginPath();c.arc(42,94,9,0,7);c.arc(86,94,9,0,7);c.fill();},
    'living':c=>{blueSquare(c);c.strokeStyle='#fff';c.lineWidth=7;
@@ -1856,7 +1886,7 @@ async function init(){
     c.fillText('20',52,118);},
    'deadend':c=>{c.fillStyle='#fff';c.fillRect(4,4,120,120);
     c.strokeStyle='#111';c.lineWidth=5;c.strokeRect(7,7,114,114);
-    c.fillStyle='#d92323';c.fillRect(18,18,92,24);
+    c.fillStyle='#e30613';c.fillRect(18,18,92,24);
     c.fillStyle='#111';c.fillRect(55,42,18,66);},
    'oneway-1':c=>{blueSquare(c);arrowDraw(c,64,72,0,52,15);},
    'oneway-2':c=>{blueSquare(c);arrowDraw(c,42,72,0,52,14);
@@ -1869,11 +1899,11 @@ async function init(){
    'pedwarn':c=>{dangerTri(c);pedDraw(c,64,74,.9);},
    'twoway':c=>{dangerTri(c);arrowDraw(c,48,80,0,38,10,'#111');
     arrowDraw(c,80,80,Math.PI,38,10,'#111');},
-   'priorityRoad':c=>{c.save();c.translate(64,64);c.rotate(Math.PI/4);c.fillStyle='#fff';c.fillRect(-42,-42,84,84);c.strokeStyle='#111';c.lineWidth=5;c.strokeRect(-42,-42,84,84);c.fillStyle='#f2c230';c.fillRect(-30,-30,60,60);c.restore();},
-   'endPriority':c=>{c.save();c.translate(64,64);c.rotate(Math.PI/4);c.fillStyle='#fff';c.fillRect(-42,-42,84,84);c.strokeStyle='#111';c.lineWidth=5;c.strokeRect(-42,-42,84,84);c.fillStyle='#f2c230';c.fillRect(-30,-30,60,60);c.restore();c.strokeStyle='#111';c.lineWidth=9;c.beginPath();c.moveTo(28,100);c.lineTo(100,28);c.stroke();},
+   'priorityRoad':c=>{c.save();c.translate(64,64);c.rotate(Math.PI/4);c.fillStyle='#fff';c.fillRect(-42,-42,84,84);c.strokeStyle='#111';c.lineWidth=5;c.strokeRect(-42,-42,84,84);c.fillStyle='#ffcc00';c.fillRect(-30,-30,60,60);c.restore();},
+   'endPriority':c=>{c.save();c.translate(64,64);c.rotate(Math.PI/4);c.fillStyle='#fff';c.fillRect(-42,-42,84,84);c.strokeStyle='#111';c.lineWidth=5;c.strokeRect(-42,-42,84,84);c.fillStyle='#ffcc00';c.fillRect(-30,-30,60,60);c.restore();c.strokeStyle='#111';c.lineWidth=9;c.beginPath();c.moveTo(28,100);c.lineTo(100,28);c.stroke();},
    'intPriority':c=>{dangerTri(c);c.fillStyle='#111';c.fillRect(58,38,12,62);c.fillRect(34,62,60,10);},
    'intRight':c=>{dangerTri(c);c.strokeStyle='#111';c.lineWidth=10;c.beginPath();c.moveTo(64,104);c.lineTo(64,58);c.lineTo(98,58);c.stroke();},
-   'signalWarn':c=>{dangerTri(c);c.fillStyle='#111';c.fillRect(52,34,24,64);['#d92323','#f2c230','#1d9e4b'].forEach((col,i)=>{c.fillStyle=col;c.beginPath();c.arc(64,46+i*22,8,0,7);c.fill();});},
+   'signalWarn':c=>{dangerTri(c);c.fillStyle='#111';c.fillRect(52,34,24,64);['#e30613','#ffcc00','#1d9e4b'].forEach((col,i)=>{c.fillStyle=col;c.beginPath();c.arc(64,46+i*22,8,0,7);c.fill();});},
    'curve-right':c=>{dangerTri(c);c.strokeStyle='#111';c.lineWidth=13;c.lineCap='round';c.beginPath();c.moveTo(42,104);c.quadraticCurveTo(42,58,84,54);c.stroke();arrowDraw(c,88,54,Math.PI/2,24,9,'#111');},
    'curve-left':c=>{dangerTri(c);c.strokeStyle='#111';c.lineWidth=13;c.lineCap='round';c.beginPath();c.moveTo(86,104);c.quadraticCurveTo(86,58,44,54);c.stroke();arrowDraw(c,40,54,-Math.PI/2,24,9,'#111');},
    'curves-right':c=>{dangerTri(c);c.strokeStyle='#111';c.lineWidth=11;c.lineCap='round';c.beginPath();c.moveTo(38,104);c.quadraticCurveTo(38,76,62,72);c.quadraticCurveTo(88,68,88,48);c.stroke();},
@@ -1883,15 +1913,15 @@ async function init(){
    'slope-up':c=>{dangerTri(c);c.fillStyle='#111';c.beginPath();c.moveTo(28,98);c.lineTo(100,58);c.lineTo(100,98);c.closePath();c.fill();},
    'slope-down':c=>{dangerTri(c);c.fillStyle='#111';c.beginPath();c.moveTo(28,58);c.lineTo(100,98);c.lineTo(28,98);c.closePath();c.fill();},
    'narrow':c=>{dangerTri(c);c.strokeStyle='#111';c.lineWidth=9;c.beginPath();c.moveTo(38,104);c.lineTo(54,44);c.moveTo(90,104);c.lineTo(74,44);c.stroke();},
-   'noOvertake':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.fillStyle='#111';c.fillRect(28,52,26,34);c.fillStyle='#d92323';c.fillRect(74,52,26,34);c.strokeStyle='#d92323';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();},
+   'noOvertake':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.fillStyle='#111';c.fillRect(28,52,26,34);c.fillStyle='#e30613';c.fillRect(74,52,26,34);c.strokeStyle='#e30613';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();},
    'endSpeed':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.strokeStyle='#111';c.lineWidth=6;c.beginPath();c.arc(64,64,56,0,7);c.stroke();c.lineWidth=13;c.beginPath();c.moveTo(28,100);c.lineTo(100,28);c.stroke();},
-   'endLiving':c=>{blueSquare(c);c.strokeStyle='#fff';c.lineWidth=7;c.beginPath();c.moveTo(24,58);c.lineTo(52,34);c.lineTo(80,58);c.stroke();c.strokeRect(32,58,40,34);pedDraw(c,94,72,.72,'#fff');c.strokeStyle='#d92323';c.lineWidth=11;c.beginPath();c.moveTo(18,110);c.lineTo(110,18);c.stroke();},
+   'endLiving':c=>{blueSquare(c);c.strokeStyle='#fff';c.lineWidth=7;c.beginPath();c.moveTo(24,58);c.lineTo(52,34);c.lineTo(80,58);c.stroke();c.strokeRect(32,58,40,34);pedDraw(c,94,72,.72,'#fff');c.strokeStyle='#e30613';c.lineWidth=11;c.beginPath();c.moveTo(18,110);c.lineTo(110,18);c.stroke();},
    'parking':c=>{blueSquare(c);c.fillStyle='#fff';c.font='bold 76px system-ui';c.textAlign='center';c.fillText('P',64,88);},
-   'loading':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,52,42,0,7);c.fill();c.strokeStyle='#d92323';c.lineWidth=12;c.beginPath();c.arc(64,52,38,0,7);c.stroke();c.beginPath();c.moveTo(36,80);c.lineTo(92,24);c.stroke();c.fillStyle='#fff';c.fillRect(14,98,100,24);c.strokeStyle='#111';c.lineWidth=3;c.strokeRect(14,98,100,24);c.fillStyle='#111';c.font='bold 17px system-ui';c.textAlign='center';c.fillText('CARGA',64,116);},
-   'blueZone':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.strokeStyle='#d92323';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();c.fillStyle='#1450a0';c.fillRect(34,34,60,60);c.fillStyle='#fff';c.font='bold 44px system-ui';c.textAlign='center';c.fillText('P',64,80);},
-   'noStop':c=>{c.fillStyle='#1450a0';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.strokeStyle='#d92323';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();c.beginPath();c.moveTo(26,102);c.lineTo(102,26);c.moveTo(26,26);c.lineTo(102,102);c.stroke();},
-   'noPark':c=>{c.fillStyle='#1450a0';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.strokeStyle='#d92323';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();c.beginPath();c.moveTo(26,102);c.lineTo(102,26);c.stroke();},
-   'busLane':c=>{blueSquare(c);c.fillStyle='#fff';c.fillRect(24,30,80,52);c.fillStyle='#1450a0';c.fillRect(32,38,64,24);c.fillStyle='#fff';c.font='bold 24px system-ui';c.textAlign='center';c.fillText('BUS',64,108);},
+   'loading':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,52,42,0,7);c.fill();c.strokeStyle='#e30613';c.lineWidth=12;c.beginPath();c.arc(64,52,38,0,7);c.stroke();c.beginPath();c.moveTo(36,80);c.lineTo(92,24);c.stroke();c.fillStyle='#fff';c.fillRect(14,98,100,24);c.strokeStyle='#111';c.lineWidth=3;c.strokeRect(14,98,100,24);c.fillStyle='#111';c.font='bold 17px system-ui';c.textAlign='center';c.fillText('CARGA',64,116);},
+   'blueZone':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.strokeStyle='#e30613';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();c.fillStyle='#004b9b';c.fillRect(34,34,60,60);c.fillStyle='#fff';c.font='bold 44px system-ui';c.textAlign='center';c.fillText('P',64,80);},
+   'noStop':c=>{c.fillStyle='#004b9b';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.strokeStyle='#e30613';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();c.beginPath();c.moveTo(26,102);c.lineTo(102,26);c.moveTo(26,26);c.lineTo(102,102);c.stroke();},
+   'noPark':c=>{c.fillStyle='#004b9b';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.strokeStyle='#e30613';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();c.beginPath();c.moveTo(26,102);c.lineTo(102,26);c.stroke();},
+   'busLane':c=>{blueSquare(c);c.fillStyle='#fff';c.fillRect(24,30,80,52);c.fillStyle='#004b9b';c.fillRect(32,38,64,24);c.fillStyle='#fff';c.font='bold 24px system-ui';c.textAlign='center';c.fillText('BUS',64,108);},
    'bikeLane':c=>{blueDisc(c);c.strokeStyle='#fff';c.lineWidth=7;c.beginPath();c.arc(42,82,17,0,7);c.arc(88,82,17,0,7);c.stroke();c.beginPath();c.moveTo(42,82);c.lineTo(62,52);c.lineTo(88,82);c.lineTo(58,82);c.lineTo(48,58);c.stroke();},
    'motoPark':c=>{blueSquare(c);c.fillStyle='#fff';c.font='bold 58px system-ui';c.textAlign='center';c.fillText('P',64,72);c.font='bold 22px system-ui';c.fillText('MOTO',64,104);}};
   const canvasSigns=(list,keyOf)=>{
@@ -1899,12 +1929,21 @@ async function init(){
    for(const it of list){const k=keyOf(it);
     if(!byKey.has(k))byKey.set(k,[]);byKey.get(k).push(it);}
    for(const[k,group]of byKey){if(!TEX[k])continue;
-    const geo=new THREE.PlaneGeometry(.0064,.0064);
+    const geo=new THREE.PlaneGeometry(.0078,.0078); // 78 cm: letra legible en 1ª persona
     place(basic(geo,0x8a8f94,group.length),flipped(group),.026,.09);
     const mesh=new THREE.InstancedMesh(geo,
-     new THREE.MeshBasicMaterial({map:signTex(TEX[k]),transparent:true,
-      side:THREE.FrontSide}),Math.max(1,group.length));
-    place(mesh,group,.026,.14);}};
+     signMat(new THREE.MeshBasicMaterial({map:signTex(TEX[k]),transparent:true,
+      side:THREE.FrontSide})),Math.max(1,group.length));
+    place(mesh,group,.026,.14);
+    if(group[0].island){ // dos patas cortas en la isleta, sin poste alto
+     const leg=new THREE.InstancedMesh(new THREE.CylinderGeometry(.00045,.00045,.010,6),
+      new THREE.MeshLambertMaterial({color:0x555555}),group.length*2);
+     group.forEach((it,i)=>{const y=groundY(it.x,it.z)+deckLiftAt(it.x,it.z);
+      const rx=it.fz,rz=-it.fx;
+      [-.55,.55].forEach((off,j)=>{
+       m.compose(new THREE.Vector3((it.x+rx*off)*S,y+.005,(it.z+rz*off)*S),
+        new THREE.Quaternion(),one);leg.setMatrixAt(i*2+j,m);});});
+     leg.instanceMatrix.needsUpdate=true;layers.vertical.add(leg);}}};
   canvasSigns(items.giratorio,()=>'giratorio');
   canvasSigns(items.mandatory,it=>'mandatory-'+it.v);
   canvasSigns(items.onlydirs,it=>'only-'+it.v);
@@ -1934,8 +1973,10 @@ async function init(){
   // aprendizaje y Samuel pidió aprovecharlo para aprender señales.
   {const extraTex=it=>{
     const big=['S-200','S-203','S-220','S-300','S-700'].includes(it.code);
-    const cv=document.createElement('canvas');cv.width=big?320:192;cv.height=big?320:192;
-    const c=cv.getContext('2d'),W=cv.width,H=cv.height;
+    const cv=document.createElement('canvas');
+    cv.width=big?640:384;cv.height=it.island?440:(big?640:384);
+    const c=cv.getContext('2d');c.scale(2,2);
+    const W=cv.width/2,H=cv.height/2;
     const lines=String(it.label||'').split('|').filter(Boolean);
     const text=(t,x,y,size,color='#111',weight='bold')=>{
      c.fillStyle=color;c.font=weight+' '+size+'px system-ui';
@@ -1946,10 +1987,17 @@ async function init(){
       if(c.measureText(test).width>maxW&&line){text(line,x,yy,size,color);yy+=size*1.15;line=w;}
       else line=test;}
      if(line)text(line,x,yy,size,color);return yy;};
-    if(it.code==='S-200'){
+    if(it.island){
+     c.fillStyle='#fff';c.fillRect(3,3,W-6,H-6);
+     c.strokeStyle='#111';c.lineWidth=7;c.strokeRect(6,6,W-12,H-12);
+     c.fillStyle='#004b9b';c.fillRect(6,6,W-12,44);
+     text('SALIDAS →',W/2,29,30,'#fff');
+     let yy=86;
+     for(const line of lines.slice(0,4)){text(line,W/2,yy,34);yy+=42;}
+    }else if(it.code==='S-200'){
      c.fillStyle='#fff';c.fillRect(4,4,W-8,H-8);
      c.strokeStyle='#111';c.lineWidth=6;c.strokeRect(7,7,W-14,H-14);
-     text('GLORIETA',W/2,28,26);
+     text('GLORIETA',W/2,28,31);
      const cx=W/2,cy=150,R=62;
      c.strokeStyle='#333';c.lineWidth=24;c.beginPath();c.arc(cx,cy,R,0,7);c.stroke();
      c.strokeStyle='#fff';c.lineWidth=3;c.setLineDash([8,7]);
@@ -1966,10 +2014,10 @@ async function init(){
       const x2=cx+Math.cos(a)*(R+34),y2=cy+Math.sin(a)*(R+34);
       c.strokeStyle='#333';c.lineWidth=16;c.beginPath();
       c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();
-      c.fillStyle='#1450a0';c.beginPath();c.arc(x2,y2,17,0,7);c.fill();
+      c.fillStyle='#004b9b';c.beginPath();c.arc(x2,y2,17,0,7);c.fill();
       text(String(i+1),x2,y2,22,'#fff');});
      let yy=252;
-     for(const line of lines.slice(0,4)){text(line,W/2,yy,19);yy+=24;}
+     for(const line of lines.slice(0,4)){text(line,W/2,yy,23);yy+=25;}
     }else if(it.code==='S-203'||it.code==='S-260'){
      c.fillStyle='#fff';c.fillRect(4,4,W-8,H-8);
      c.strokeStyle='#111';c.lineWidth=6;c.strokeRect(7,7,W-14,H-14);
@@ -1987,15 +2035,15 @@ async function init(){
     }else if(it.code[0]==='P'){
      c.fillStyle='#fff';c.beginPath();c.moveTo(W/2,10);
      c.lineTo(W-12,H-34);c.lineTo(12,H-34);c.closePath();c.fill();
-     c.strokeStyle='#d92323';c.lineWidth=17;c.stroke();
+     c.strokeStyle='#e30613';c.lineWidth=17;c.stroke();
      c.font='bold 30px system-ui';wrap(lines.join(' ')||'!',W/2,H*.62,30,W-76);
     }else if(/^R-[0-9]$/.test(it.code)||['R-5','R-6'].includes(it.code)){
      c.fillStyle='#fff';c.fillRect(18,18,W-36,W-70);
      c.strokeStyle='#111';c.lineWidth=5;c.strokeRect(18,18,W-36,W-70);
      arrowDraw(c,W/2,72,it.code==='R-5'?Math.PI:0,54,15,
-      it.code==='R-5'?'#d92323':'#111');
+      it.code==='R-5'?'#e30613':'#111');
      arrowDraw(c,W/2,122,it.code==='R-5'?0:Math.PI,54,15,
-      it.code==='R-5'?'#111':'#d92323');
+      it.code==='R-5'?'#111':'#e30613');
     }else if(it.code.startsWith('R-4')||['R-401b','R-406','R-410','R-411','R-413','R-417','R-420','R-421','R-422'].includes(it.code)){
      blueDisc(c); // lienzo 192: el disco se dibuja a escala de 128
      c.save();c.translate(W/2,H/2-16);c.scale(1.35,1.35);c.translate(-64,-64);
@@ -2004,11 +2052,11 @@ async function init(){
      wrap(lines.join(' ')||it.code,W/2,H/2-16,30,118,'#fff');
     }else if(it.code.startsWith('R-')){
      c.fillStyle='#fff';c.beginPath();c.arc(W/2,H/2-16,76,0,7);c.fill();
-     c.strokeStyle='#d92323';c.lineWidth=16;
+     c.strokeStyle='#e30613';c.lineWidth=16;
      c.beginPath();c.arc(W/2,H/2-16,68,0,7);c.stroke();
      c.font='bold 29px system-ui';
      wrap(lines.join(' ')||it.code,W/2,H/2-16,29,112);
-     c.strokeStyle='#d92323';c.lineWidth=13;c.beginPath();
+     c.strokeStyle='#e30613';c.lineWidth=13;c.beginPath();
      c.moveTo(W/2-48,H/2+32);c.lineTo(W/2+48,H/2-64);c.stroke();
     }else if(/^S-8/.test(it.code)){
      c.fillStyle='#fff';c.fillRect(10,42,W-20,92);
@@ -2022,18 +2070,18 @@ async function init(){
     }
     c.fillStyle='#111';c.fillRect(0,H-30,W,30);
     text(it.code,W/2,H-15,21,'#fff');
-    const t=new THREE.CanvasTexture(cv);t.anisotropy=4;return t;};
+    const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;};
    const byKey=new Map();
    for(const it of items.extra){
-    const k=it.code+'|'+(it.label||'');
+    const k=it.code+'|'+(it.label||'')+(it.island?'|isleta':'');
     if(!byKey.has(k))byKey.set(k,[]);byKey.get(k).push(it);}
    for(const group of byKey.values()){
     const big=['S-200','S-203','S-220','S-300','S-700'].includes(group[0].code);
-    const geo=new THREE.PlaneGeometry(big?.011:.0072,big?.011:.0072);
+    const geo=group[0].island?new THREE.PlaneGeometry(.016,.011):new THREE.PlaneGeometry(big?.0135:.0088,big?.0135:.0088);
     place(basic(geo,0x8a8f94,group.length),flipped(group),.026,.09);
     const mesh=new THREE.InstancedMesh(geo,
-     new THREE.MeshBasicMaterial({map:extraTex(group[0]),transparent:true,
-      side:THREE.FrontSide}),Math.max(1,group.length));
+     signMat(new THREE.MeshBasicMaterial({map:extraTex(group[0]),transparent:true,
+      side:THREE.FrontSide})),Math.max(1,group.length));
     place(mesh,group,.026,.14);}}
 }
  // ===== Sistema semafórico de circulación =====
@@ -2223,7 +2271,7 @@ async function init(){
   layers.semaforos.add(pole,head,lamp,stopMesh,pedPole,pedHead,pedLamp);
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 100 % con espejos interior/laterales funcionales y movibles · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 100 % con espejos funcionales/movibles, tablero redondeado que no tapa retrovisores y pantalla Profe DGT; vertical oficial con halo retrorreflectante día/noche · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
@@ -2310,23 +2358,65 @@ const wheels=[],frontPivots=[],wheelPivots=[];
   wheels.push(spin); wheelPivots.push({pivot,sx:sx*.82,sz}); if(front)frontPivots.push(pivot);}}
 
 // Interior primera persona: asientos delanteros, salpicadero, volante, pilares, espejo
-const interior=new THREE.Group(); car.add(interior); let fpWheel=null; const fpFrame=new THREE.Group(); fpFrame.visible=false; car.add(fpFrame);
+const interior=new THREE.Group(); car.add(interior); let fpWheel=null,teacherDraw=null,teacherLast=0; const fpFrame=new THREE.Group(); fpFrame.visible=false; car.add(fpFrame);
 {const dark=new THREE.MeshLambertMaterial({color:0x252a2e}),seatM=new THREE.MeshLambertMaterial({color:0x46525e}),trim=new THREE.MeshLambertMaterial({color:0x171b1e});
  const box=(parent,w,h,d,mat,x,y,z,rx=0)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(M(w),M(h),M(d)),mat);
   m.position.set(M(x),M(y),M(z));m.rotation.x=rx;parent.add(m);return m;};
- // Tablero completo: salpicadero, cuadro de instrumentos, pantalla, salidas
- // de aire, consola central y palanca. Visible a través del cristal y en
- // primera persona (donde la cabina de cristal se oculta).
- // Salpicadero dentro del habitáculo: sin cajita sobresaliendo por el
- // parabrisas sobre el capó (borde delantero z=.78, tras el cristal).
- box(interior,1.62,.26,.32,dark,0,.90,.62);
- box(interior,1.62,.05,.36,trim,0,1.05,.60);
- box(interior,.42,.16,.04,trim,.42,1.00,.47,-.25); // cuadro frente al conductor (izquierda, España)
- for(const dx of[.32,.42,.52]){const dial=new THREE.Mesh(new THREE.CircleGeometry(M(.045),16),
+ // Tablero REDONDEADO y rebajado en los extremos: la esquina antigua
+ // (1,62 m de ancho, cota 1,075) cortaba la visual ojo->retrovisor
+ // derecho (pasa a ~1,07 m). Ahora el cuerpo central llega a 1,02 m y
+ // las alas laterales, curvadas hacia atrás, a 0,92 m: retrovisores y
+ // pantalla principal quedan despejados en panorámica 100 %.
+ const rounded=(parent,w,h,depth,r,mat,x,y,z,ry=0)=>{
+  const sh=new THREE.Shape(),x0=-w/2,y0=-h/2;
+  sh.moveTo(x0+r,y0);sh.lineTo(x0+w-r,y0);sh.quadraticCurveTo(x0+w,y0,x0+w,y0+r);
+  sh.lineTo(x0+w,y0+h-r);sh.quadraticCurveTo(x0+w,y0+h,x0+w-r,y0+h);
+  sh.lineTo(x0+r,y0+h);sh.quadraticCurveTo(x0,y0+h,x0,y0+h-r);
+  sh.lineTo(x0,y0+r);sh.quadraticCurveTo(x0,y0,x0+r,y0);
+  const geo=new THREE.ExtrudeGeometry(sh,{depth:M(depth),bevelEnabled:true,
+   bevelThickness:M(.02),bevelSize:M(.02),bevelSegments:3,curveSegments:10});
+  // La forma va en metros: escalar X/Y a unidades de escena.
+  geo.scale(S,S,1);
+  const m=new THREE.Mesh(geo,mat);
+  m.position.set(M(x),M(y),M(z-depth/2));m.rotation.y=ry;parent.add(m);return m;};
+ rounded(interior,1.34,.24,.28,.11,dark,0,.88,.60);       // cuerpo central
+ rounded(interior,1.18,.06,.30,.03,trim,0,1.005,.58);    // tapa superior
+ for(const sx of[-1,1])
+  rounded(interior,.30,.15,.22,.075,dark,sx*.70,.825,.50,sx*.42); // alas bajas
+ rounded(interior,.40,.15,.04,.06,trim,.42,.98,.46);     // cuadro (izquierda)
+ for(const dx of[.32,.42,.52]){const dial=new THREE.Mesh(new THREE.CircleGeometry(M(.042),16),
   new THREE.MeshBasicMaterial({color:0xdfe9ee,side:THREE.DoubleSide}));
-  dial.position.set(M(dx),M(1.01),M(.445));dial.rotation.x=-.25;dial.rotation.y=Math.PI;interior.add(dial);}
- const screen=box(interior,.34,.22,.03,new THREE.MeshBasicMaterial({color:0x9fd3e8}),-.10,1.00,.47,-.18);
- for(const dx of[-.72,.72])box(interior,.20,.07,.03,trim,dx,.98,.47);
+  dial.position.set(M(dx),M(.99),M(.43));dial.rotation.y=Math.PI;interior.add(dial);}
+ // Pantalla principal = PROFE DGT: despejada sobre el tablero, marco
+ // redondeado y lienzo vivo (velocidad/marcha + rutina de espejos).
+ {const sg=new THREE.Group();sg.position.set(M(-.14),M(1.07),M(.45));
+  sg.rotation.set(-.10,-.10,0);interior.add(sg);
+  rounded(sg,.40,.26,.03,.045,trim,0,0,0);
+  const cv=document.createElement('canvas');cv.width=512;cv.height=320;
+  const c=cv.getContext('2d');
+  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
+  teacherDraw=(kmh,gear)=>{
+   c.fillStyle='#06251f';c.fillRect(0,0,512,320);
+   c.fillStyle='#0d4d3f';c.fillRect(0,0,512,64);
+   c.fillStyle='#ffcc00';c.font='bold 38px system-ui';c.textAlign='left';
+   c.fillText('🎓 PROFE DGT',24,46);
+   c.fillStyle='#fff';c.beginPath();c.arc(92,168,62,0,7);c.fill();
+   c.strokeStyle='#e30613';c.lineWidth=17;c.beginPath();c.arc(92,168,54,0,7);c.stroke();
+   c.fillStyle='#111';c.font='bold 54px system-ui';c.textAlign='center';
+   c.fillText('30',92,188);
+   c.fillStyle='#fff';c.textAlign='left';c.font='bold 34px system-ui';
+   c.fillText('Observa la señal',182,128);
+   c.font='28px system-ui';c.fillStyle='#bfe8d8';
+   c.fillText('Espejos → intermitente',182,172);
+   c.fillText('→ posición → velocidad',182,210);
+   c.fillStyle='#ffcc00';c.font='bold 40px system-ui';
+   c.fillText(Math.round(Math.abs(kmh))+' km/h · '+gear,24,292);
+   tex.needsUpdate=true;};
+  teacherDraw(0,'P');
+  const scr=new THREE.Mesh(new THREE.PlaneGeometry(M(.36),M(.225)),
+   new THREE.MeshBasicMaterial({map:tex,side:THREE.FrontSide}));
+  scr.position.z=M(-.037);scr.rotation.y=Math.PI;sg.add(scr);}
+ for(const dx of[-.58,.64])box(interior,.16,.06,.03,trim,dx,.92,.47);
  box(interior,.34,.30,.85,dark,0,.62,.18); // consola central
  box(interior,.05,.22,.05,trim,0,.86,.30,.35); // palanca
  const knob=new THREE.Mesh(new THREE.SphereGeometry(M(.045),10,8),trim);
@@ -2443,7 +2533,10 @@ document.getElementById('vIso').onclick=()=>{driving=false;firstPerson=false;cit
 document.getElementById('vTop').onclick=()=>{driving=false;firstPerson=false;cityMode=false;syncFP();syncModes();camera.position.set(0,55,.01);controls.target.set(0,0,0);};
 let night=false;
 document.getElementById('vNight').onclick=e=>{night=!night;e.target.classList.toggle('on',night);
- scene.background.set(night?0x14202e:0x9fd3e8);scene.fog.color.copy(scene.background);sun.intensity=night?.55:1.8;};
+ scene.background.set(night?0x14202e:0x9fd3e8);scene.fog.color.copy(scene.background);sun.intensity=night?.55:1.8;
+ // Retrorreflexión: de noche la vertical devuelve la luz del faro y se
+ // distingue mejor que de día; de día, realce suave anti-lavado.
+ for(const m of signMats)m.color.copy(m.userData.base).multiplyScalar(night?1.5:1.12);};
 const keymap={ArrowUp:'gas',KeyW:'gas',ArrowDown:'brake',KeyS:'brake',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Space:'brake'};
 addEventListener('keydown',e=>{const k=keymap[e.code];if(k){input[k]=1;if(driving)e.preventDefault();}});
 addEventListener('keyup',e=>{const k=keymap[e.code];if(k)input[k]=0;});
@@ -2667,5 +2760,5 @@ function renderMirrors(){
  car.visible=false; // el propio coche no tapa el reflejo; tráfico sí se ve
  renderer.setRenderTarget(m.rt); renderer.render(scene,m.cam);
  renderer.setRenderTarget(null); car.visible=true;}
-renderer.setAnimationLoop(()=>{const now=performance.now(),dt=Math.min(.05,(now-lastT)/1000);lastT=now;stepCar(dt);stepSim(dt);stepSignals(now);if(!driving&&!firstPerson)controls.update();renderMirrors();renderer.render(scene,camera);
+renderer.setAnimationLoop(()=>{const now=performance.now(),dt=Math.min(.05,(now-lastT)/1000);lastT=now;stepCar(dt);stepSim(dt);stepSignals(now);if(teacherDraw&&now-teacherLast>500){teacherLast=now;teacherDraw(P.v*3.6,gearSel);}if(!driving&&!firstPerson)controls.update();renderMirrors();renderer.render(scene,camera);
  if(firstPerson){renderer.autoClear=false;renderer.clearDepth();renderer.render(mirrorOverlay,mirrorOverlayCam);renderer.autoClear=true;}});
