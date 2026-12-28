@@ -1,4 +1,4 @@
-const CACHE = 'citi-dgt-v4.2';
+const CACHE = 'citi-dgt-v4.3';
 const ASSETS = [
   './',
   './index.html',
