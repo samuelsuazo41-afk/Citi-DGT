@@ -23,7 +23,11 @@ for(const [id,label] of [['terreno','Terreno/relieve'],['agua','Ríos'],['verde'
 let relief=null; const buildingPolys=[]; const bGrid=new Map();
 function groundY(x,z){ // metros locales -> altura visual en unidades
  if(!relief) return 0; const {grid,elev_m}=relief; const min=Math.min(...elev_m);
- const u=(x+1660)/3320*(grid-1), v=(1555-z)/3110*(grid-1); // x oeste->este, z sur(+)
+ // Sin extrapolar fuera del relieve: 84 vías salen del bbox SRTM y la
+ // extrapolación bilineal disparaba la cota (coche hundido/flotando en
+ // los bordes del mapa). Fuera, cota del borde más cercano.
+ const u=Math.max(0,Math.min(grid-1,(x+1660)/3320*(grid-1))),
+       v=Math.max(0,Math.min(grid-1,(1555-z)/3110*(grid-1))); // x oeste->este, z sur(+)
  const i=Math.max(0,Math.min(grid-2,Math.floor(u))), j=Math.max(0,Math.min(grid-2,Math.floor(v)));
  const fu=u-i, fv=v-j, g=(jj,ii)=>elev_m[jj*grid+ii];
  const e=g(j,i)*(1-fu)*(1-fv)+g(j,i+1)*fu*(1-fv)+g(j+1,i)*(1-fu)*fv+g(j+1,i+1)*fu*fv;
@@ -34,7 +38,7 @@ let deckSegs=[],signalSys=null; const deckGrid=new Map();
 // Superficie vial TAL COMO SE DIBUJA (cinta recortada, subdiv. 12 m, tablero
 // de puente): muestrearla es lo que mantiene las ruedas sobre la carretera.
 const roadSurfGrid=new Map();
-function roadSurfY(x,z,refY=null){
+function roadSurfY(x,z,refY=null,heading=null){
  // Dos niveles posibles en el mismo punto (tablero de puente y calle de
  // debajo): NO manda siempre el puente ni siempre la calle de debajo.
  // Manda el nivel en el que ya va el coche (refY = su cota actual): así
@@ -67,15 +71,35 @@ function roadSurfY(x,z,refY=null){
   const corner=side=>{const cx=sg.a[0]+ux*dist+nx*side*sg.h,cz=sg.a[1]+uz*dist+nz*side*sg.h;
    return groundY(cx,cz)+.004+bridgeLift(sg.r,sg.cum+dist,sg.Ltot);};
   const f=(lat+sg.h)/(2*sg.h||1);
-  return corner(-1)+(corner(1)-corner(-1))*f;};
+  // El polígono de unión del cruce se dibuja 6 cm sobre la cinta: sin
+  // este resalte la rueda se hundía 6 cm en cada cruce.
+  const endD=Math.min(dist,L-dist),bump=.0006*Math.max(0,1-endD/(sg.h+2.5));
+  return corner(-1)+(corner(1)-corner(-1))*f+bump;};
  const yB=bestB?heightOf(bestB):null,yG=bestG?heightOf(bestG):null;
  if(yB===null)return yG;
  if(yG===null)return yB;
- if(refY!==null&&refY!==undefined)return Math.abs(yB-refY)<=Math.abs(yG-refY)?yB:yG;
+ // Dirección de marcha: sobre el puente el candidato de suelo es la
+ // calle que cruza por debajo (perpendicular) y al revés circulando por
+ // debajo. El nivel alineado con la marcha manda, salvo que el coche
+ // vaya claramente por debajo del tablero.
+ if(heading!==null&&heading!==undefined){
+  const fx=Math.sin(heading),fz=Math.cos(heading);
+  const al=best=>{const dx=best.sg.b[0]-best.sg.a[0],dz=best.sg.b[1]-best.sg.a[1],
+    L=Math.hypot(dx,dz)||1;return Math.abs((dx*fx+dz*fz)/L);};
+  const aB=al(bestB),aG=al(bestG);
+  if(aB>.65&&aG<.65&&(refY===null||refY===undefined||refY>yG-.001))return yB;
+  if(aG>.65&&aB<.65)return yG;}
+ // Sesgo al tablero: en la rampa la calle de debajo aparece de golpe y
+ // por cercanía absoluta robaba el nivel, hundiendo el coche bajo el
+ // puente. Por debajo de verdad, refY está en el suelo y manda el suelo.
+ if(refY!==null&&refY!==undefined)
+  return Math.abs(yB-refY)*.55<=Math.abs(yG-refY)?yB:yG;
  return yB; // sin referencia (cámara/tráfico): el tablero, como antes
 }
 function bridgeLift(r,dist,L){if(!r.bridge||L<3)return 0;
- const H=L<14?.012:L<35?.022:.035, ramp=Math.min(22,L*.42);
+ // Altura de tablero según longitud: en puentes cortos el arco anterior
+ // (2,2 m en 15 m) era una rampa imposible y el coche pegaba saltos.
+ const H=L<8?.006:L<16?.010:L<35?.016:.026, ramp=Math.min(26,L*.5);
  const t=Math.max(0,Math.min(1,Math.min(dist,(L-dist))/ramp));
  return H*t*t*(3-2*t);}
 function deckLiftAt(x,z){let best=0,bd=1e9;
@@ -197,7 +221,9 @@ async function init(){
  {const segs=[];
   data.roads.forEach((r,ri)=>{for(let i=0;i<r.pts.length-1;i++){
    const a=r.pts[i],b=r.pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
-   if(L>.5)segs.push({ri,i,a,b,L,h:r.w/2,ux:(b[0]-a[0])/L,uz:(b[1]-a[1])/L});}});
+   if(L>.5){const tot=(r.lf||0)+(r.lb||0),lw=Math.max(r.lane_w||3,3);
+    segs.push({ri,i,a,b,L,h:r.w/2,ux:(b[0]-a[0])/L,uz:(b[1]-a[1])/L,
+     minHalf:Math.min(r.w/2,tot*lw/2+.2)});}}});
   const grid=new Map(),CELL=50;
   segs.forEach((sg,idx)=>{
    for(let gx=Math.floor((Math.min(sg.a[0],sg.b[0])-20)/CELL);gx<=Math.floor((Math.max(sg.a[0],sg.b[0])+20)/CELL);gx++)
@@ -219,7 +245,9 @@ async function init(){
      const [dd,tt]=distPtSeg(sg.a[0]+(sg.b[0]-sg.a[0])*f,sg.a[1]+(sg.b[1]-sg.a[1])*f,other);
      if(tt>.05&&tt<.95&&dd<d)d=dd;}}
    if(d>=(A.h+B.h)-.3)continue;
-   for(const sg of [A,B]){const k=sg.ri+':'+sg.i,cap=Math.max(1.8,d/2+.15);
+   // Nunca estrechar bajo los carriles pintados (coche 1,8 m en carril
+   // de 3 m): si dos calzadas se pisan un poco, manda que el coche quepa.
+   for(const sg of [A,B]){const k=sg.ri+':'+sg.i,cap=Math.max(sg.minHalf,d/2+.15);
     segHalf.set(k,Math.min(segHalf.get(k)??sg.h,cap));}}}
  const halfAt=(r,ri,i)=>segHalf.get(ri+':'+i)??r.w/2;
  // Rejilla de superficie vial para el contacto de ruedas
@@ -232,21 +260,28 @@ async function init(){
    for(let gx=Math.floor((Math.min(A[0],B[0])-16)/25);gx<=Math.floor((Math.max(A[0],B[0])+16)/25);gx++)
     for(let gz=Math.floor((Math.min(A[1],B[1])-16)/25);gz<=Math.floor((Math.max(A[1],B[1])+16)/25);gz++){
      const k=gx+','+gz;if(!roadSurfGrid.has(k))roadSurfGrid.set(k,[]);roadSurfGrid.get(k).push(sg);}}});
- // Terreno
- {const N=relief.grid*4-3,pos=[],col=[],idx=[],c1=new THREE.Color(0x8fbf6f),c2=new THREE.Color(0x5d8a4a);
+ // Terreno: cubre TODA la red (las calles llegan a 3,9x4,1 km, más que
+ // el relieve 3,32x3,11 km; fuera del SRTM la cota es la del borde),
+ // malla de ~17 m y corredor nivelado suave bajo la calzada: rebaje de
+ // 35 cm fundido en 3 m fuera del borde, en vez de la zanja de 1,8 m que
+ // separaba el terreno de las calles y dejaba bordes flotando.
+ {const X0=-2050,X1=2050,Z0=-2050,Z1=2250,NX=242,NZ=254,pos=[],col=[],idx=[],
+   c1=new THREE.Color(0x8fbf6f),c2=new THREE.Color(0x5d8a4a);
   const segGrid=new Map();
   for(const r of data.roads)for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1];
    for(let gx=Math.floor((Math.min(a[0],b[0])-40)/80);gx<=Math.floor((Math.max(a[0],b[0])+40)/80);gx++)
     for(let gz=Math.floor((Math.min(a[1],b[1])-40)/80);gz<=Math.floor((Math.max(a[1],b[1])+40)/80);gz++){
      const k=gx+','+gz;if(!segGrid.has(k))segGrid.set(k,[]);segGrid.get(k).push([a,b,r.w]);}}
-  const roadClear=(x,z)=>{let best=1e9,bw=7;
+  const corridor=(x,z)=>{let best=1e9,bw=7;
    for(const seg of (segGrid.get(Math.floor(x/80)+','+Math.floor(z/80))||[])){
     const d=distSeg(x,z,seg[0],seg[1]);if(d<best){best=d;bw=seg[2];}}
-   return best<bw/2+9;};
-  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=-1660+3320*i/(N-1),z=1555-3110*j/(N-1);
-   let y=groundY(x,z); if(roadClear(x,z))y-=.018; // corredor nivelado bajo la calzada
-   pos.push(x*S,y,z*S);const c=c1.clone().lerp(c2,Math.min(1,y*2.2));col.push(c.r,c.g,c.b);}
-  for(let j=0;j<N-1;j++)for(let i=0;i<N-1;i++){const a=j*N+i;idx.push(a,a+1,a+N,a+1,a+N+1,a+N);}
+   const over=best-bw/2; if(over>=3)return 0;
+   const t=Math.max(0,over/3); return .0035*(1-t*t*(3-2*t));};
+  for(let j=0;j<NZ;j++)for(let i=0;i<NX;i++){
+   const x=X0+(X1-X0)*i/(NX-1),z=Z1-(Z1-Z0)*j/(NZ-1);
+   const y=groundY(x,z)-corridor(x,z);
+   pos.push(x*S,y,z*S);const c=c1.clone().lerp(c2,Math.min(1,Math.max(0,y)*2.2));col.push(c.r,c.g,c.b);}
+  for(let j=0;j<NZ-1;j++)for(let i=0;i<NX-1;i++){const a=j*NX+i;idx.push(a,a+1,a+NX,a+1,a+NX+1,a+NX);}
   const g=merged(pos,col);g.setIndex(idx);
   layers.terreno.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true})));}
  // Agua y verde
@@ -260,6 +295,12 @@ async function init(){
       for(let st=0;st<steps;st++){const a=[A[0]+(B[0]-A[0])*st/steps,A[1]+(B[1]-A[1])*st/steps],b=[A[0]+(B[0]-A[0])*(st+1)/steps,A[1]+(B[1]-A[1])*(st+1)/steps];
        for(const [o1,o2] of [[-14,-4.7],[-4.7,4.7],[4.7,14]])
         flatPolySubdiv([[a[0]+nx*o1,a[1]+nz*o1],[a[0]+nx*o2,a[1]+nz*o2],[b[0]+nx*o2,b[1]+nz*o2],[b[0]+nx*o1,b[1]+nz*o1]],y,color,pos,col,12);}}
+    } else if(layer==='verde'&&it.pts.length<3){
+     // OSM solo guarda el punto del parque (178 zonas sin huella): disco
+     // orientativo de 7 m para que la capa verde no salga vacía.
+     const c=it.pts[0],disc=[];
+     for(let k=0;k<10;k++)disc.push([c[0]+Math.cos(k/10*6.283)*7,c[1]+Math.sin(k/10*6.283)*7]);
+     flatPolySubdiv(disc,y,color,pos,col,9);
     } else flatPolySubdiv(it.pts,y,color,pos,col,18);}
   layers[layer].add(new THREE.Mesh(merged(pos,col),new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})));}
  // Calles sin solapes: cada cinta se recorta al salir de la caja de su
@@ -282,7 +323,7 @@ async function init(){
     const d0=armA&&nodeA?armTrim(armA,nodeA.arms):0;
     const d1=segL-(armB&&nodeB?armTrim(armB,nodeB.arms):0);
     if(d1-d0<.3)continue; // tramo corto entre cruces: lo cierran los polígonos de unión
-    const steps=Math.max(1,Math.ceil((d1-d0)/12)),nx=-uz*w,nz=ux*w;
+    const steps=Math.max(1,Math.ceil((d1-d0)/8)),nx=-uz*w,nz=ux*w;
     for(let st=0;st<steps;st++){
      const da=d0+(d1-d0)*st/steps,db=d0+(d1-d0)*(st+1)/steps;
      const a=[A[0]+ux*da,A[1]+uz*da],b=[A[0]+ux*db,A[1]+uz*db];
@@ -356,7 +397,7 @@ async function init(){
      const k=gx+','+gz;if(!segGrid.has(k))segGrid.set(k,[]);segGrid.get(k).push({A,B,h:r.w/2,ri,seg:i});}}});
   const invades=(x,z,exceptRi=-1,exceptSeg=-9)=>{
    for(const sg of (segGrid.get(Math.floor(x/25)+','+Math.floor(z/25))||[])){
-    if(sg.ri===exceptRi&&Math.abs(sg.seg-exceptSeg)<=1)continue; // solo el tramo propio y vecinos
+    if(sg.ri===exceptRi&&sg.seg===exceptSeg)continue; // solo el tramo propio: en curvas cerradas la acera cortaba sobre el tramo anterior
     if(distSeg(x,z,sg.A,sg.B)<sg.h-.05)return true;}
    return false;};
   // Cruces: punto compartido por >1 vía -> radio de corte según la vía transversal
@@ -408,11 +449,13 @@ async function init(){
      const d0=t0+(t1-t0)*st/steps,d1=t0+(t1-t0)*(st+1)/steps;
      const p0=[A[0]+ux*d0,A[1]+uz*d0],p1=[A[0]+ux*d1,A[1]+uz*d1];
      const f0=curbFactor(p0[0],p0[1],ux,uz,half),f1=curbFactor(p1[0],p1[1],ux,uz,half);
-     for(const side of[-1,1]){
+     // Si la acera completa pisaría otra calzada, se prueba estrecha
+     // (45 %) antes de dejar hueco: esquina ordenada sin invadir calle.
+     for(const side of[-1,1])for(const swUse of[sw,sw*.45]){
       const topC=(st+i)%2?cTop:cTop2;
       const corner=(p,f,off)=>{const x=p[0]+nx*side*off,z=p[1]+nz*side*off;
        return [x,z,groundY(x,z)+deckLiftAt(p[0],p[1])+.0042+f*.0011];}; // 12 cm sobre calzada, 1 cm en rebaje
-      const i0=corner(p0,f0,half),i1=corner(p1,f1,half),o0=corner(p0,f0,half+sw),o1=corner(p1,f1,half+sw);
+      const i0=corner(p0,f0,half+.15),i1=corner(p1,f1,half+.15),o0=corner(p0,f0,half+swUse),o1=corner(p1,f1,half+swUse);
       // Guarda completa: esquinas, bordes y centro; si cualquier punto pisa
       // otra calzada, ese trozo de acera no se dibuja (antes solo el centro
       // de tramos de 18 m y las esquinas cruzaban la calle transversal).
@@ -432,7 +475,7 @@ async function init(){
       const vBo1=vert(o1[0],groundY(o1[0],o1[1])+deckLiftAt(p1[0],p1[1])-.004,o1[1],cSide);
       if(side>0)idx.push(vTi0,vTo0,vTi1,vTi1,vTo0,vTo1, vCi0,vBi0,vCi1,vCi1,vBi0,vBi1, vSo0,vSo1,vBo0,vSo1,vBo1,vBo0);
       else idx.push(vTi0,vTi1,vTo0,vTi1,vTo1,vTo0, vCi0,vCi1,vBi0,vCi1,vBi1,vBi0, vSo0,vBo0,vSo1,vSo1,vBo0,vBo1);
-     }}}});
+      break;}}}});
   // Esquinas continuas: relleno redondeado entre brazos de un cruce o curva,
   // con el borde interior siempre fuera de todas las calzadas incidentes.
   const TAU=Math.PI*2, norm=a=>((a%TAU)+TAU)%TAU;
@@ -448,9 +491,9 @@ async function init(){
     const delta=norm(B.ang-A.ang);if(delta<.22)continue;
     const nA=[-A.uz,A.ux],nB=[B.uz,-B.ux]; // normales hacia el hueco entre brazos
     const tA=junction?trimArm(A,arms):0,tB=junction?trimArm(B,arms):0;
-    const S_in=[pt[0]+A.ux*tA+nA[0]*(A.h+.03),pt[1]+A.uz*tA+nA[1]*(A.h+.03)];
+    const S_in=[pt[0]+A.ux*tA+nA[0]*(A.h+.15),pt[1]+A.uz*tA+nA[1]*(A.h+.15)];
     const S_out=[pt[0]+A.ux*tA+nA[0]*(A.h+A.sw),pt[1]+A.uz*tA+nA[1]*(A.h+A.sw)];
-    const E_in=[pt[0]+B.ux*tB+nB[0]*(B.h+.03),pt[1]+B.uz*tB+nB[1]*(B.h+.03)];
+    const E_in=[pt[0]+B.ux*tB+nB[0]*(B.h+.15),pt[1]+B.uz*tB+nB[1]*(B.h+.15)];
     const E_out=[pt[0]+B.ux*tB+nB[0]*(B.h+B.sw),pt[1]+B.uz*tB+nB[1]*(B.h+B.sw)];
     let inner=[],outer=[];
     if(delta<=Math.PI+.05){ // esquina de calle: arco redondeado
@@ -463,7 +506,7 @@ async function init(){
       if(k===n){inner.push(E_in);outer.push(E_out);continue;}
       const th=aS+dArc*k/n,dx=Math.cos(th),dz=Math.sin(th);let r=0;
       for(const arm of arms){const dot=dx*arm.ux+dz*arm.uz;if(dot<-.2)continue;
-       r=Math.max(r,(arm.h+.12)/Math.max(Math.abs(dx*arm.uz-dz*arm.ux),.05));}
+       r=Math.max(r,(arm.h+.22)/Math.max(Math.abs(dx*arm.uz-dz*arm.ux),.05));}
       r=Math.min(Math.max(r,rS+(rE-rS)*k/n),24);
       inner.push([pt[0]+dx*r,pt[1]+dz*r]);
       outer.push([pt[0]+dx*(r+swGap),pt[1]+dz*(r+swGap)]);}
@@ -472,20 +515,22 @@ async function init(){
       const px=nB[0]*oB-nA[0]*oA,pz=nB[1]*oB-nA[1]*oA;
       const t=(px*B.uz-pz*B.ux)/den;if(Math.abs(t)>24)return null;
       return [pt[0]+nA[0]*oA+A.ux*t,pt[1]+nA[1]*oA+A.uz*t];};
-     const mIn=miter(A.h+.03,B.h+.03),mOut=miter(A.h+A.sw,B.h+B.sw);
+     const mIn=miter(A.h+.15,B.h+.15),mOut=miter(A.h+A.sw,B.h+B.sw);
      if(!mIn||!mOut)continue;
      inner=[S_in,mIn,E_in];outer=[S_out,mOut,E_out];}
-    // Guarda: si el relleno pisara cualquier calzada, no se dibuja
-    let bad=false;
-    for(let k=0;k<inner.length-1&&!bad;k++){
-     const p0=inner[k],p1=inner[k+1],q0=outer[k],q1=outer[k+1];
+    // Guarda: si el relleno pisara cualquier calzada, primero se prueba
+    // estrecho (45 %); solo si ni así cabe se deja sin rellenar.
+    const fillBad=out=>{for(let k=0;k<inner.length-1;k++){
+     const p0=inner[k],p1=inner[k+1],q0=out[k],q1=out[k+1];
      const steps=Math.max(1,Math.ceil(Math.hypot(p1[0]-p0[0],p1[1]-p0[1])));
-     for(let st=0;st<=steps&&!bad;st++)for(let v=0;v<=2;v++){
+     for(let st=0;st<=steps;st++)for(let v=0;v<=2;v++){
       const fx=st/steps,fy=v/2;
       const qx=(p0[0]+(p1[0]-p0[0])*fx)*(1-fy)+(q0[0]+(q1[0]-q0[0])*fx)*fy;
       const qz=(p0[1]+(p1[1]-p0[1])*fx)*(1-fy)+(q0[1]+(q1[1]-q0[1])*fx)*fy;
-      if(invades(qx,qz)){bad=true;break;}}}
-    if(bad)continue;
+      if(invades(qx,qz))return true;}}return false;};
+    if(fillBad(outer)){
+     const narrow=inner.map((q,k)=>[q[0]+(outer[k][0]-q[0])*.45,q[1]+(outer[k][1]-q[1])*.45]);
+     if(fillBad(narrow))continue; outer=narrow;}
     const topY=q=>groundY(q[0],q[1])+deck+.0050; // 3 cm bajo la acera: rellena sin z-fight
     for(let k=0;k<inner.length-1;k++){
      const i0=inner[k],i1=inner[k+1],o0=outer[k],o1=outer[k+1];
@@ -522,7 +567,9 @@ async function init(){
  // recorte en cruces para no atravesar la caja del cruce, sin línea central
  // en convivencia ni separadores en glorieta, discontinuas con fase continua.
  {const pos=[],col=[],white=new THREE.Color(0xf4f4ee),yellow=new THREE.Color(0xffc928);
-  const quad=(a,b,off,half,c,y)=>{const dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L,nz=dx/L;
+  const quad=(a,b,off,half,c,y)=>{const dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1;
+   if(L>10){const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];quad(a,m,off,half,c,y);quad(m,b,off,half,c,y);return;}
+   const nx=-dz/L,nz=dx/L;
    const q=[[a[0]+nx*(off-half),a[1]+nz*(off-half)],[a[0]+nx*(off+half),a[1]+nz*(off+half)],[b[0]+nx*(off+half),b[1]+nz*(off+half)],[b[0]+nx*(off-half),b[1]+nz*(off-half)]]
     .map(pt=>[pt[0]*S,groundY(pt[0],pt[1])+y+deckLiftAt(pt[0],pt[1]),pt[1]*S]);
    tri(pos,q[0],q[1],q[2]);tri(pos,q[0],q[2],q[3]);for(let k=0;k<6;k++)col.push(c.r,c.g,c.b);};
@@ -540,7 +587,7 @@ async function init(){
    return Math.min(t,35);};
   data.roads.forEach((r,ri)=>{const total=(r.lf||0)+(r.lb||0);
    if(!total||r.c==='service')return;
-   const laneW=r.lane_w||3,carW=Math.min(r.w,total*laneW),y=.0032;
+   const laneW=Math.max(r.lane_w||3,3),carW=Math.min(r.w,total*laneW),y=.0032; // carril mínimo 3 m: el coche de 1,8 m cabe con margen
    const cum=[0];for(let i=1;i<r.pts.length;i++)cum.push(cum[i-1]+Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]));
    for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1],L=cum[i+1]-cum[i];if(L<2)continue;
     const ux=(B[0]-A[0])/L,uz=(B[1]-A[1])/L;
@@ -561,7 +608,7 @@ async function init(){
    let best=null,bd=1e9;for(const r of data.roads)for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1],dx=b[0]-a[0],dz=b[1]-a[1],L2=dx*dx+dz*dz||1;let t=((sg.x-a[0])*dx+(sg.z-a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));const d=Math.hypot(sg.x-(a[0]+dx*t),sg.z-(a[1]+dz*t));if(d<bd){bd=d;best={a,b,r};}}
    if(!best||bd>18||best.r.c==='service')continue;
    const dx=best.b[0]-best.a[0],dz=best.b[1]-best.a[1],L=Math.hypot(dx,dz)||1,ux=dx/L,uz=dz/L;
-   const total=(best.r.lf||0)+(best.r.lb||0),carW=Math.min(best.r.w,total*(best.r.lane_w||3));
+   const total=(best.r.lf||0)+(best.r.lb||0),carW=Math.min(best.r.w,total*Math.max(best.r.lane_w||3,3));
    for(let off=-carW/2+.65;off<carW/2-.35;off+=1.3)
     quad([sg.x-ux*1.35,sg.z-uz*1.35],[sg.x+ux*1.35,sg.z+uz*1.35],off,.30,white,.0034);}
   layers.senalizacion.add(new THREE.Mesh(merged(pos,col),new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3})));}
@@ -570,9 +617,21 @@ async function init(){
   const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0006,.0006,.028,5),new THREE.MeshLambertMaterial({color:0x777777}),Math.max(1,signs.length));
   const disc=new THREE.InstancedMesh(new THREE.CylinderGeometry(.003,.003,.0004,8),new THREE.MeshBasicMaterial({color:0xd92323}),Math.max(1,signs.length));
   const m=new THREE.Matrix4(),q=new THREE.Quaternion();q.setFromEuler(new THREE.Euler(Math.PI/2,0,0));
-  signs.forEach((sg,i)=>{const y=groundY(sg.x,sg.z);
-   m.compose(new THREE.Vector3(sg.x*S,y+.014,sg.z*S),new THREE.Quaternion(),new THREE.Vector3(1,1,1));pole.setMatrixAt(i,m);
-   m.compose(new THREE.Vector3(sg.x*S,y+.026,sg.z*S),q,new THREE.Vector3(1,1,1));disc.setMatrixAt(i,m);});
+  signs.forEach((sg,i)=>{
+   // Poste fuera de la calzada: si el punto OSM cae dentro, se lleva al
+   // borde derecho de su calle (acera), como los semáforos.
+   let bx=sg.x,bz=sg.z,best=null,bd=1e9;
+   for(const r of data.roads)for(let k=0;k<r.pts.length-1;k++){const a=r.pts[k],b=r.pts[k+1];
+    const dx=b[0]-a[0],dz=b[1]-a[1],L2=dx*dx+dz*dz||1;
+    let t=((sg.x-a[0])*dx+(sg.z-a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));
+    const qx=a[0]+dx*t,qz=a[1]+dz*t,d=Math.hypot(sg.x-qx,sg.z-qz);
+    if(d<bd){bd=d;best={r,qx,qz,ux:dx/Math.sqrt(L2),uz:dz/Math.sqrt(L2)};}}
+   if(best&&bd<best.r.w/2+.4){const nx=-best.uz,nz=best.ux;
+    const side=((sg.x-best.qx)*nx+(sg.z-best.qz)*nz)>=0?1:-1,lat=best.r.w/2+.65;
+    bx=best.qx+nx*side*lat;bz=best.qz+nz*side*lat;}
+   const y=groundY(bx,bz)+deckLiftAt(bx,bz);
+   m.compose(new THREE.Vector3(bx*S,y+.014,bz*S),new THREE.Quaternion(),new THREE.Vector3(1,1,1));pole.setMatrixAt(i,m);
+   m.compose(new THREE.Vector3(bx*S,y+.026,bz*S),q,new THREE.Vector3(1,1,1));disc.setMatrixAt(i,m);});
   layers.vertical.add(pole,disc);}
  // ===== Sistema semafórico de circulación =====
  // 128 puntos OSM -> cruces por proximidad (enlace simple 40 m). Cada semáforo
@@ -644,7 +703,7 @@ async function init(){
    if((cl.cx-p[0])*hx+(cl.cz-p[1])*hz<0){hx=-hx;hz=-hz;} // sentido hacia el cruce
    const fwd=(hx*best.ux+hz*best.uz)>0;
    const lanes=Math.max(1,fwd?(best.r.lf||1):(best.r.lb||1));
-   const total=(best.r.lf||0)+(best.r.lb||0),laneW=best.r.lane_w||3;
+   const total=(best.r.lf||0)+(best.r.lb||0),laneW=Math.max(best.r.lane_w||3,3);
    const carW=total?Math.min(best.r.w,total*laneW):best.r.w;
    // banda de carriles del acceso (coords. normal n=(-uz,ux), derecha del eje)
    const centerOff=-carW/2+(best.r.lb||0)*laneW;
@@ -671,6 +730,14 @@ async function init(){
    if(postBad(items[j].poleX,items[j].poleZ)){
     const q=clearOfRoad(items[j].poleX,items[j].poleZ,items[j].hx,items[j].hz,1);
     items[j].poleX=q[0];items[j].poleZ=q[1];}}
+  // Separación final: si al despejar un poste volvió junto a otro, se
+  // desplaza a la derecha por la acera y se vuelve a despejar.
+  for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++)
+   if(Math.hypot(items[i].poleX-items[j].poleX,items[i].poleZ-items[j].poleZ)<1.5){
+    items[j].poleX+=-items[j].hz*1.8-items[j].hx*1.2;
+    items[j].poleZ+=items[j].hx*1.8-items[j].hz*1.2;
+    const q=clearOfRoad(items[j].poleX,items[j].poleZ,items[j].hx,items[j].hz,1);
+    items[j].poleX=q[0];items[j].poleZ=q[1];}
   for(const cl of clusters){ // eje dominante y reparto en 2 fases compatibles
    let sx=0,sy=0;for(const i of cl.idxs){sx+=Math.cos(2*items[i].axis);sy+=Math.sin(2*items[i].axis);}
    const dom=Math.atan2(sy,sx)/2;
@@ -736,6 +803,11 @@ async function init(){
        if(!postBad(cx,cz)){bx=cx;bz=cz;r=99;break;}}}
      pedItems.push({x:bx,z:bz,cl,phase:1-items[ni].phase,
       fx:-nx*side,fz:-nz*side});}}} // mira a través del paso
+  // Sin postes peatonales duplicados del mismo paso (cruces vecinos
+  // compartían paso): se queda el primero de cada esquina.
+  for(let i=pedItems.length-1;i>=0;i--)
+   if(pedItems.some((q,j)=>j<i&&Math.hypot(q.x-pedItems[i].x,q.z-pedItems[i].z)<2))
+    pedItems.splice(i,1);
   const pedPole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0006,.0006,.024,5),new THREE.MeshLambertMaterial({color:0x3c4147}),Math.max(1,pedItems.length));
   const pedHead=new THREE.InstancedMesh(new THREE.BoxGeometry(.0026,.007,.0022),new THREE.MeshLambertMaterial({color:0x1c1e20}),Math.max(1,pedItems.length));
   const pedLamp=new THREE.InstancedMesh(new THREE.SphereGeometry(.001,8,6),new THREE.MeshBasicMaterial({color:0xffffff}),Math.max(1,pedItems.length*2));
@@ -748,7 +820,7 @@ async function init(){
   layers.semaforos.add(pole,head,lamp,stopMesh,pedPole,pedHead,pedLamp);
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles por sentido · aceras con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m por sentido · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
@@ -893,11 +965,11 @@ const P={x:-64,z:211,yaw:Math.atan2(53,14),v:0,steer:0,pitch:0,roll:0,pitchRoad:
 // Superficie de rodadura visual (relieve + tablero de puente) y pendiente
 // real bajo el coche: muestreo en los ejes delantero/trasero y en ambos
 // lados, para que el coche se incline como la carretera que pisa.
-const surfaceY=(x,z,refY=null)=>roadSurfY(x,z,refY)??(groundY(x,z)+deckLiftAt(x,z)+.004); // cota de la calzada dibujada, en el nivel del coche
+const surfaceY=(x,z,refY=null,heading=null)=>roadSurfY(x,z,refY,heading)??(groundY(x,z)+deckLiftAt(x,z)+.004); // cota de la calzada dibujada, en el nivel del coche
 function roadSlope(x,z,yaw){
  const fx=Math.sin(yaw),fz=Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw),WB=1.45,TW=.82;
- const yF=surfaceY(x+fx*WB,z+fz*WB,P.carY),yR=surfaceY(x-fx*WB,z-fz*WB,P.carY);
- const yP=surfaceY(x+rx*TW,z+rz*TW,P.carY),yM=surfaceY(x-rx*TW,z-rz*TW,P.carY);
+ const yF=surfaceY(x+fx*WB,z+fz*WB,P.carY,yaw),yR=surfaceY(x-fx*WB,z-fz*WB,P.carY,yaw);
+ const yP=surfaceY(x+rx*TW,z+rz*TW,P.carY,yaw),yM=surfaceY(x-rx*TW,z-rz*TW,P.carY,yaw);
  // Cabeceo/balanceo VISUALES: la cota dibujada va exagerada xEXAG, así que
  // el ángulo sale de la superficie tal como se ve (morro arriba = pitch<0).
  const pitch=-Math.atan2(yF-yR,2*WB*S), roll=Math.atan2(yP-yM,2*TW*S);
@@ -1002,7 +1074,7 @@ function stepCar(dt){
  // plano del coche de esos 4 puntos (inclinación visible en rampas y
  // crestas, sin el retardo que lo dejaba horizontal flotando).
  const rx=Math.cos(P.yaw),rz=-Math.sin(P.yaw);
- const wh=wheelPivots.map(w=>surfaceY(P.x+fx*w.sz+rx*w.sx,P.z+fz*w.sz+rz*w.sx,P.carY));
+ const wh=wheelPivots.map(w=>surfaceY(P.x+fx*w.sz+rx*w.sx,P.z+fz*w.sz+rz*w.sx,P.carY,P.yaw));
  const hF=(wh[0]+wh[1])/2,hR=(wh[2]+wh[3])/2,hRt=(wh[1]+wh[3])/2,hLt=(wh[0]+wh[2])/2;
  const pitchT=-Math.atan2(hF-hR,2.9*S),rollT=Math.atan2(hRt-hLt,1.64*S);
  const kSusp=1-Math.exp(-dt*30); // suspensión firme: sigue la rasante ya
