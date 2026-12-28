@@ -842,14 +842,16 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null; const fpF
  // Tablero completo: salpicadero, cuadro de instrumentos, pantalla, salidas
  // de aire, consola central y palanca. Visible a través del cristal y en
  // primera persona (donde la cabina de cristal se oculta).
- box(interior,1.62,.26,.40,dark,0,.90,.76);
- box(interior,1.62,.05,.52,trim,0,1.05,.70);
- box(interior,.42,.16,.04,trim,-.42,1.00,.57,-.25); // cuadro frente al conductor
- for(const dx of[-.52,-.42,-.32]){const dial=new THREE.Mesh(new THREE.CircleGeometry(M(.045),16),
+ // Salpicadero dentro del habitáculo: sin cajita sobresaliendo por el
+ // parabrisas sobre el capó (borde delantero z=.78, tras el cristal).
+ box(interior,1.62,.26,.32,dark,0,.90,.62);
+ box(interior,1.62,.05,.36,trim,0,1.05,.60);
+ box(interior,.42,.16,.04,trim,.42,1.00,.47,-.25); // cuadro frente al conductor (izquierda, España)
+ for(const dx of[.32,.42,.52]){const dial=new THREE.Mesh(new THREE.CircleGeometry(M(.045),16),
   new THREE.MeshBasicMaterial({color:0xdfe9ee,side:THREE.DoubleSide}));
-  dial.position.set(M(dx),M(1.01),M(.545));dial.rotation.x=-.25;dial.rotation.y=Math.PI;interior.add(dial);}
- const screen=box(interior,.34,.22,.03,new THREE.MeshBasicMaterial({color:0x9fd3e8}),.10,1.00,.56,-.18);
- for(const dx of[-.72,.72])box(interior,.20,.07,.03,trim,dx,.98,.57);
+  dial.position.set(M(dx),M(1.01),M(.445));dial.rotation.x=-.25;dial.rotation.y=Math.PI;interior.add(dial);}
+ const screen=box(interior,.34,.22,.03,new THREE.MeshBasicMaterial({color:0x9fd3e8}),-.10,1.00,.47,-.18);
+ for(const dx of[-.72,.72])box(interior,.20,.07,.03,trim,dx,.98,.47);
  box(interior,.34,.30,.85,dark,0,.62,.18); // consola central
  box(interior,.05,.22,.05,trim,0,.86,.30,.35); // palanca
  const knob=new THREE.Mesh(new THREE.SphereGeometry(M(.045),10,8),trim);
@@ -862,8 +864,9 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null; const fpF
   box(interior,.08,.42,1.35,dark,sx*.82,.72,.02);} // panel de puerta
  box(interior,1.45,.16,.48,seatM,0,.50,-.92);
  box(interior,1.45,.55,.14,seatM,0,.82,-1.12,.10);
- // Volante con aro, radios y buje, frente al asiento izquierdo
- fpWheel=new THREE.Group();fpWheel.position.set(M(-.42),M(.94),M(.46));fpWheel.rotation.x=-.35;interior.add(fpWheel);
+ // Volante a la IZQUIERDA (España): el morro va a +z, así que el lado
+ // del conductor es +x. Aro, radios y buje frente al asiento izquierdo.
+ fpWheel=new THREE.Group();fpWheel.position.set(M(.42),M(.94),M(.40));fpWheel.rotation.x=-.35;interior.add(fpWheel);
  fpWheel.add(new THREE.Mesh(new THREE.TorusGeometry(M(.19),M(.025),8,28),trim));
  box(fpWheel,.36,.045,.03,trim,0,0,0);
  box(fpWheel,.045,.20,.03,trim,0,-.09,0);
@@ -907,17 +910,22 @@ function roadSlope(x,z,yaw){
  return {pitch,roll,grade};
 }
 const input={gas:0,brake:0,left:0,right:0};
-let driving=false, firstPerson=false, camPos=new THREE.Vector3(0,30,34);
+let driving=false, firstPerson=false, cityMode=true, camPos=new THREE.Vector3(0,30,34);
 const hud=document.getElementById('hud');let gearSel='D',wheelSteer=null;
-function setDrive(on){driving=on;if(on)firstPerson=false;syncFP();controls.enabled=!on&&!firstPerson;
- document.getElementById('vDrive').classList.toggle('on',on);
- document.getElementById('vDrive').textContent=on?'🗺 Ciudad':'🚗 Conducir';
+function syncModes(){document.getElementById('vCity').classList.toggle('on',cityMode&&!driving&&!firstPerson);
+ document.getElementById('vDrive').classList.toggle('on',driving);
+ document.getElementById('vFirst').classList.toggle('on',firstPerson);}
+function setDrive(on){driving=on;if(on){firstPerson=false;cityMode=false;}syncFP();syncModes();controls.enabled=!on&&!firstPerson;
  if(on){const b=P.yaw+Math.PI;camPos.set((P.x+Math.sin(b)*10)*S,surfaceY(P.x+Math.sin(b)*10,P.z+Math.cos(b)*10)+M(4),(P.z+Math.cos(b)*10)*S);}}
-function syncFP(){fpFrame.visible=firstPerson;if(cabinMesh)cabinMesh.visible=!firstPerson;controls.enabled=!driving&&!firstPerson;document.getElementById('vFirst').classList.toggle('on',firstPerson);}
+function syncFP(){fpFrame.visible=firstPerson;syncModes();if(cabinMesh)cabinMesh.visible=!firstPerson;controls.enabled=!driving&&!firstPerson;document.getElementById('vFirst').classList.toggle('on',firstPerson);
+ // Plano cercano: en primera persona el interior está a <1 m (0,01 u.);
+ // con el near general de 0,1 u. (10 m) volante y tablero se recortaban.
+ camera.near=firstPerson?.0008:.01;camera.updateProjectionMatrix();}
 document.getElementById('vDrive').onclick=()=>setDrive(!driving);
-document.getElementById('vFirst').onclick=()=>{firstPerson=!firstPerson;if(firstPerson)driving=false;document.getElementById('vDrive').classList.remove('on');document.getElementById('vDrive').textContent='🚗 Conducir';syncFP();};
-document.getElementById('vIso').onclick=()=>{setDrive(false);closeCityCam();};
-document.getElementById('vTop').onclick=()=>{setDrive(false);camera.position.set(0,55,.01);controls.target.set(0,0,0);};
+document.getElementById('vFirst').onclick=()=>{firstPerson=!firstPerson;if(firstPerson){driving=false;cityMode=false;}syncFP();syncModes();};
+document.getElementById('vCity').onclick=()=>{driving=false;firstPerson=false;cityMode=true;syncFP();syncModes();closeCityCam();};
+document.getElementById('vIso').onclick=()=>{driving=false;firstPerson=false;cityMode=false;syncFP();syncModes();const tx=P.x*S,tz=P.z*S,ty=surfaceY(P.x,P.z);controls.target.set(tx,ty,tz);camera.position.set(tx-.34,ty+.38,tz+.34);camera.lookAt(tx,ty,tz);};
+document.getElementById('vTop').onclick=()=>{driving=false;firstPerson=false;cityMode=false;syncFP();syncModes();camera.position.set(0,55,.01);controls.target.set(0,0,0);};
 let night=false;
 document.getElementById('vNight').onclick=e=>{night=!night;e.target.classList.toggle('on',night);
  scene.background.set(night?0x14202e:0x9fd3e8);scene.fog.color.copy(scene.background);sun.intensity=night?.55:1.8;};
@@ -1017,15 +1025,19 @@ function stepCar(dt){
  for(const w of wheels)w.rotation.x+=P.v/.33*dt;
  document.getElementById('speed').textContent=Math.round(Math.abs(P.v)*3.6);
  document.getElementById('steerdot').style.left=(50-P.steer/.58*46)+'%';
- if(fpWheel)fpWheel.rotation.z=P.steer*2.4;
+ if(fpWheel)fpWheel.rotation.z=-P.steer*2.4; // giro visible desde el asiento izquierdo
  if(firstPerson){
   // Ojo dentro del coche inclinado: posición, mirada y horizonte salen de
   // la orientación real del coche (pendiente + balanceo), no del plano.
   car.updateMatrixWorld();
-  camera.position.copy(car.localToWorld(new THREE.Vector3(M(-.42),M(1.22),M(.05))));
+  // Sentado en el asiento izquierdo: ojos a 1,18 m sobre la calzada
+  // (banqueta ~0,56 m + torso), cabeza sobre el respaldo delantero,
+  // volante y tablero abajo en el encuadre y capó delante, como un
+  // conductor real. Mirada casi horizontal, pelín hacia la calzada.
+  camera.position.copy(car.localToWorld(new THREE.Vector3(M(.42),M(1.18),M(-.02))));
   camera.up.set(0,1,0).applyQuaternion(car.quaternion);
-  camera.lookAt(car.localToWorld(new THREE.Vector3(M(-.42),M(1.02),M(30))));
-  if(camera.fov!==68){camera.fov=68;camera.updateProjectionMatrix();}
+  camera.lookAt(car.localToWorld(new THREE.Vector3(M(.42),M(1.04),M(20))));
+  if(camera.fov!==72){camera.fov=72;camera.updateProjectionMatrix();}
  } else if(driving){
   camera.up.set(0,1,0);
   const back=P.yaw+Math.PI, dist=10+Math.abs(P.v)*.22;
@@ -1039,7 +1051,7 @@ function stepCar(dt){
  } else { // modo ciudad: cámara sigue al coche (también en cota) sin perder panorama
   camera.up.set(0,1,0);
   if(camera.fov!==45){camera.fov=45;camera.updateProjectionMatrix();}
-  if(Math.abs(P.v)>.1){const want=new THREE.Vector3(P.x*S,surfaceY(P.x,P.z),P.z*S);
+  if(cityMode&&Math.abs(P.v)>.1){const want=new THREE.Vector3(P.x*S,surfaceY(P.x,P.z),P.z*S);
    const delta=want.clone().sub(controls.target).multiplyScalar(1-Math.exp(-dt*2.5));
    controls.target.add(delta);camera.position.add(delta);}}
 }
@@ -1062,7 +1074,7 @@ function startSim(){Object.assign(SIM,{on:true,entered:false,done:false,ceda:nul
  P.x=150;P.z=1194;P.yaw=-Math.PI/2;P.v=0;P.steer=0;P.carY=null;P.pitchRoad=0;P.rollRoad=0;gearSel='D';
  document.querySelectorAll('#prnd button').forEach(x=>x.classList.toggle('on',x.dataset.g==='D'));document.getElementById('gear').textContent='D';
  traffic.forEach((t,i)=>{t.theta=.6+i*1.05;t.g.visible=true;});
- setDrive(false);closeCityCam();
+ driving=false;firstPerson=false;cityMode=true;syncFP();syncModes();closeCityCam();
  const el=document.getElementById('sim');el.style.display='block';
  el.innerHTML='<b>🎯 Simulacro Creu de Palau</b><br>Entra por el este (Lluís Pericot) y sal por la <b>3ª salida sur</b> (Pujada de la Creu de Palau). Ceda, carril interior, intermitente derecho al salir y máx. 30 km/h.';}
 document.getElementById('vSim').onclick=startSim;
