@@ -20,6 +20,25 @@ const layerList=document.getElementById('layerList');
 for(const [id,label] of [['terreno','Terreno/relieve'],['agua','Ríos'],['verde','Verde'],['calles','Calles'],['aceras','Aceras peatones'],['senalizacion','Señalización horizontal'],['vertical','Señalización vertical'],['edificios','Edificios'],['semaforos','Semáforos']]){
  const row=document.createElement('label'); row.innerHTML=`<input type="checkbox" checked> ${label}`;
  row.querySelector('input').onchange=e=>layers[id].visible=e.target.checked; layerList.appendChild(row);}
+// Espejos funcionales: 3 render targets pequeños (centro 320×160,
+// laterales 192×128), uno actualizado por frame en primera persona.
+// Reflejan tráfico/calles de atrás sin triplicar el coste en móvil.
+const mirrorSys=[];
+for(const [id,w,h,fov] of [['center',320,160,55],['left',192,128,68],['right',192,128,68]]){
+ const rt=new THREE.WebGLRenderTarget(w,h);
+ rt.texture.colorSpace=THREE.SRGBColorSpace;
+ rt.texture.wrapS=THREE.RepeatWrapping; rt.texture.repeat.x=-1; // inversión de espejo
+ const mat=new THREE.MeshBasicMaterial({map:rt.texture,side:THREE.DoubleSide});
+ mirrorSys.push({id,rt,mat,cam:new THREE.PerspectiveCamera(fov,w/h,.001,60)});}
+const mirrorMat=id=>mirrorSys.find(m=>m.id===id).mat;
+const mirrorOverlay=new THREE.Scene(), mirrorOverlayCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+for(const [id,x,w,h] of [['left',-.68,.34,.15],['center',0,.58,.17],['right',.68,.34,.15]]){
+ const border=new THREE.Mesh(new THREE.PlaneGeometry(w+.018,h+.018),
+  new THREE.MeshBasicMaterial({color:0x101417,depthTest:false,transparent:true,opacity:.92}));
+ border.position.set(x,.60,-.1); mirrorOverlay.add(border);
+ const quad=new THREE.Mesh(new THREE.PlaneGeometry(w,h),
+  new THREE.MeshBasicMaterial({map:mirrorSys.find(m=>m.id===id).rt.texture,depthTest:false}));
+ quad.position.set(x,.60,0); mirrorOverlay.add(quad);}
 let relief=null; const buildingPolys=[]; const bGrid=new Map();
 function groundY(x,z){ // metros locales -> altura visual en unidades
  if(!relief) return 0; const {grid,elev_m}=relief; const min=Math.min(...elev_m);
@@ -2204,11 +2223,11 @@ async function init(){
   layers.semaforos.add(pole,head,lamp,stopMesh,pedPole,pedHead,pedLamp);
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona con altura/panorámica ajustables · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 100 % con espejos interior/laterales funcionales y movibles · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
-const car=new THREE.Group(); scene.add(car); let cabinMesh=null;
+const car=new THREE.Group(); scene.add(car); let cabinMesh=null, interiorMirror=null; const sideMirrorGroups=[];
 const M=m=>m*S;
 {const redM=new THREE.MeshLambertMaterial({color:0xd92323});
  const darkRedM=new THREE.MeshLambertMaterial({color:0xb81c1c});
@@ -2268,11 +2287,11 @@ const M=m=>m*S;
   // Retrovisor lateral: brazo + carcasa + espejo mirando al conductor
   const stalk=new THREE.Mesh(new THREE.BoxGeometry(M(.16),M(.035),M(.035)),blackM);
   stalk.position.set(sx*M(.88),M(1.00),M(.66)); cabinMesh.add(stalk);
-  const housing=new THREE.Mesh(new THREE.BoxGeometry(M(.07),M(.15),M(.24)),blackM);
-  housing.position.set(sx*M(.99),M(1.02),M(.66)); cabinMesh.add(housing);
-  const mGlass=new THREE.Mesh(new THREE.PlaneGeometry(M(.20),M(.12)),
-   new THREE.MeshBasicMaterial({color:0xbfe3f2,side:THREE.DoubleSide}));
-  mGlass.position.set(sx*M(.99),M(1.02),M(.535)); mGlass.rotation.y=Math.PI; cabinMesh.add(mGlass);}
+  const mg=new THREE.Group(); mg.position.set(sx*M(.99),M(1.02),M(.66)); cabinMesh.add(mg);
+  sideMirrorGroups.push({g:mg,sx});
+  const housing=new THREE.Mesh(new THREE.BoxGeometry(M(.19),M(.12),M(.05)),blackM); mg.add(housing);
+  const mGlass=new THREE.Mesh(new THREE.PlaneGeometry(M(.17),M(.10)),mirrorMat(sx>0?'left':'right'));
+  mGlass.position.z=M(-.028); mGlass.rotation.y=Math.PI; mg.add(mGlass);}
  const lightG=new THREE.BoxGeometry(M(.34),M(.14),M(.06));
  for(const sx of[-1,1]){const hl=new THREE.Mesh(lightG,new THREE.MeshBasicMaterial({color:0xfff2b0}));
   hl.position.set(sx*M(.58),M(.58),M(2.42));car.add(hl);
@@ -2329,20 +2348,21 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null; const fpF
  const hub=new THREE.Mesh(new THREE.CylinderGeometry(M(.06),M(.06),M(.05),14),trim);
  hub.rotation.x=Math.PI/2;fpWheel.add(hub);
  // Retrovisor interior (visible también a través del parabrisas)
- box(interior,.05,.10,.03,trim,0,1.33,.52);
- const mirror=new THREE.Group();mirror.position.set(0,M(1.24),M(.52));interior.add(mirror);
- box(mirror,.44,.14,.025,trim,0,0,0);
- const mGlass=new THREE.Mesh(new THREE.PlaneGeometry(M(.40),M(.11)),
-  new THREE.MeshBasicMaterial({color:0xbfe3f2,side:THREE.DoubleSide}));
+ box(interior,.04,.08,.03,trim,0,1.34,.48);
+ const mirror=new THREE.Group();mirror.position.set(0,M(1.28),M(.48));interior.add(mirror);
+ interiorMirror=mirror;
+ box(mirror,.28,.085,.025,trim,0,0,0);
+ const mGlass=new THREE.Mesh(new THREE.PlaneGeometry(M(.26),M(.065)),mirrorMat('center'));
  mGlass.position.z=M(-.016);mGlass.rotation.y=Math.PI;mirror.add(mGlass);
  // Marco solo primera persona: pilares A, borde de techo y retrovisores
  // laterales, para que al ocultar la cabina de cristal siga habiendo coche.
  for(const sx of[-1,1]){
   box(fpFrame,.09,.72,.09,trim,sx*.78,1.08,.60,-.675);
-  box(fpFrame,.07,.15,.24,trim,sx*.99,1.02,.66);
-  const sg=new THREE.Mesh(new THREE.PlaneGeometry(M(.20),M(.12)),
-   new THREE.MeshBasicMaterial({color:0xbfe3f2,side:THREE.DoubleSide}));
-  sg.position.set(sx*M(.99),M(1.02),M(.535));sg.rotation.y=Math.PI;fpFrame.add(sg);}
+  const mg=new THREE.Group();mg.position.set(sx*M(.99),M(1.02),M(.66));fpFrame.add(mg);
+  sideMirrorGroups.push({g:mg,sx});
+  box(mg,.19,.12,.05,trim,0,0,0);
+  const sg=new THREE.Mesh(new THREE.PlaneGeometry(M(.17),M(.10)),mirrorMat(sx>0?'left':'right'));
+  sg.position.z=M(-.028);sg.rotation.y=Math.PI;mg.add(sg);}
  box(fpFrame,1.62,.09,.30,trim,0,1.40,.30);
  box(fpFrame,1.62,.06,1.30,trim,0,1.44,-.30);}
 const P={x:-64,z:211,yaw:Math.atan2(53,14),v:0,steer:0,pitch:0,roll:0,pitchRoad:0,rollRoad:0,grade:0,acc:0,carY:null};
@@ -2369,17 +2389,26 @@ const input={gas:0,brake:0,left:0,right:0};
 let driving=false, firstPerson=false, cityMode=true, camPos=new THREE.Vector3(0,30,34);
 // Ajuste de vista primera persona: altura de ojos, panorámica (FOV) y
 // mirada a los lados (botones o arrastrar sobre la pantalla). Se guarda.
-const viewAdj={eyeH:1.30,fov:80,yaw:0,yawTarget:0};
+const viewAdj={eyeH:1.30,fov:100,yaw:0,yawTarget:0,mirrorC:0,mirrorS:0};
 try{const saved=JSON.parse(localStorage.getItem('citiViewAdj')||'null');
  if(saved){viewAdj.eyeH=Math.max(1.05,Math.min(1.48,+saved.eyeH||1.30));
-  viewAdj.fov=Math.max(62,Math.min(94,+saved.fov||80));}}catch(e){}
-{const eyeH=document.getElementById('eyeH'),eyeFov=document.getElementById('eyeFov');
+  viewAdj.fov=Math.max(62,Math.min(100,+saved.fov||100));
+  if(viewAdj.fov>=94)viewAdj.fov=100; // panorámica al 100 % pedida: espejo derecho visible
+  viewAdj.mirrorC=Math.max(-20,Math.min(20,+saved.mirrorC||0));
+  viewAdj.mirrorS=Math.max(-20,Math.min(20,+saved.mirrorS||0));}}catch(e){}
+{const eyeH=document.getElementById('eyeH'),eyeFov=document.getElementById('eyeFov'),mirC=document.getElementById('mirrorC'),mirS=document.getElementById('mirrorS');
  const show=()=>{document.getElementById('eyeVal').textContent=viewAdj.eyeH.toFixed(2)+' m';
-  document.getElementById('fovVal').textContent=viewAdj.fov+'°';};
- eyeH.value=viewAdj.eyeH;eyeFov.value=viewAdj.fov;show();
+  document.getElementById('fovVal').textContent=viewAdj.fov+'°';
+  document.getElementById('mirrorCVal').textContent=viewAdj.mirrorC+'°';
+  document.getElementById('mirrorSVal').textContent=viewAdj.mirrorS+'°';
+  if(interiorMirror)interiorMirror.rotation.y=viewAdj.mirrorC*Math.PI/180;
+  for(const m of sideMirrorGroups)m.g.rotation.y=m.sx*viewAdj.mirrorS*Math.PI/180;};
+ eyeH.value=viewAdj.eyeH;eyeFov.value=viewAdj.fov;mirC.value=viewAdj.mirrorC;mirS.value=viewAdj.mirrorS;show();
  const save=()=>{try{localStorage.setItem('citiViewAdj',JSON.stringify(viewAdj));}catch(e){}};
  eyeH.oninput=()=>{viewAdj.eyeH=+eyeH.value;show();save();};
  eyeFov.oninput=()=>{viewAdj.fov=+eyeFov.value;show();save();};
+ mirC.oninput=()=>{viewAdj.mirrorC=+mirC.value;show();save();};
+ mirS.oninput=()=>{viewAdj.mirrorS=+mirS.value;show();save();};
  const hold=(id,v)=>{const b=document.getElementById(id);
   const on=e=>{e.preventDefault();viewAdj.yawTarget=v;};
   const off=e=>{e.preventDefault();if(viewAdj.yawTarget===v)viewAdj.yawTarget=0;};
@@ -2521,11 +2550,11 @@ function stepCar(dt){
   // volante y tablero abajo en el encuadre y capó delante, como un
   // conductor real. Mirada casi horizontal, pelín hacia la calzada.
   viewAdj.yaw+=(viewAdj.yawTarget-viewAdj.yaw)*Math.min(1,dt*7);
-  const eye=new THREE.Vector3(M(.42),M(viewAdj.eyeH),M(-.02));
+  const eye=new THREE.Vector3(M(.42),M(viewAdj.eyeH),M(-.10));
   camera.position.copy(car.localToWorld(eye.clone()));
   camera.up.set(0,1,0).applyQuaternion(car.quaternion);
-  const look=new THREE.Vector3(M(.42)+Math.sin(viewAdj.yaw)*M(20),
-   M(viewAdj.eyeH-.14),M(-.02)+Math.cos(viewAdj.yaw)*M(20));
+  const look=new THREE.Vector3(M(.10)+Math.sin(viewAdj.yaw)*M(20),
+   M(viewAdj.eyeH-.14),M(-.10)+Math.cos(viewAdj.yaw)*M(20));
   camera.lookAt(car.localToWorld(look));
   if(camera.fov!==viewAdj.fov){camera.fov=viewAdj.fov;camera.updateProjectionMatrix();}
  } else if(driving){
@@ -2621,4 +2650,22 @@ closeCityCam();
 init().catch(e=>{const b=document.getElementById('err');b.style.display='block';b.textContent='Error: '+e.message+' (sirve por http/GitHub Pages)';});
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 let lastT=performance.now();
-renderer.setAnimationLoop(()=>{const now=performance.now(),dt=Math.min(.05,(now-lastT)/1000);lastT=now;stepCar(dt);stepSim(dt);stepSignals(now);if(!driving&&!firstPerson)controls.update();renderer.render(scene,camera);});
+let mirrorFrame=0;
+function renderMirrors(){
+ if(!firstPerson)return;
+ const m=mirrorSys[mirrorFrame++%mirrorSys.length]; // 1 espejo/frame: móvil fluido
+ car.updateMatrixWorld();
+ const aC=viewAdj.mirrorC*Math.PI/180,aS=viewAdj.mirrorS*Math.PI/180;
+ const cfg=m.id==='center'?{p:[0,1.28,.46],d:[Math.sin(aC)*2,0,-Math.cos(aC)*2]}
+  :m.id==='left'?{p:[.99,1.02,.62],d:[.55+Math.sin(aS),0,-1]}
+  :{p:[-.99,1.02,.62],d:[-.55-Math.sin(aS),0,-1]};
+ const pos=new THREE.Vector3(M(cfg.p[0]),M(cfg.p[1]),M(cfg.p[2]));
+ const tgt=new THREE.Vector3(M(cfg.p[0]+cfg.d[0]*10),M(cfg.p[1]-.05),M(cfg.p[2]+cfg.d[2]*10));
+ m.cam.position.copy(car.localToWorld(pos));
+ m.cam.up.set(0,1,0).applyQuaternion(car.quaternion);
+ m.cam.lookAt(car.localToWorld(tgt));
+ car.visible=false; // el propio coche no tapa el reflejo; tráfico sí se ve
+ renderer.setRenderTarget(m.rt); renderer.render(scene,m.cam);
+ renderer.setRenderTarget(null); car.visible=true;}
+renderer.setAnimationLoop(()=>{const now=performance.now(),dt=Math.min(.05,(now-lastT)/1000);lastT=now;stepCar(dt);stepSim(dt);stepSignals(now);if(!driving&&!firstPerson)controls.update();renderMirrors();renderer.render(scene,camera);
+ if(firstPerson){renderer.autoClear=false;renderer.clearDepth();renderer.render(mirrorOverlay,mirrorOverlayCam);renderer.autoClear=true;}});

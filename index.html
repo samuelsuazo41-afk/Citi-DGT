@@ -125,7 +125,11 @@ button.on{background:var(--acc);color:#1a1600;border-color:var(--acc);font-weigh
 <label>Altura asiento <span id="eyeVal"></span></label>
 <input id="eyeH" type="range" min="1.05" max="1.48" step="0.01" value="1.30">
 <label>Panorámica <span id="fovVal"></span></label>
-<input id="eyeFov" type="range" min="62" max="94" step="1" value="80">
+<input id="eyeFov" type="range" min="62" max="100" step="1" value="100">
+<label>Espejo interior <span id="mirrorCVal"></span></label>
+<input id="mirrorC" type="range" min="-20" max="20" step="1" value="0">
+<label>Espejos laterales <span id="mirrorSVal"></span></label>
+<input id="mirrorS" type="range" min="-20" max="20" step="1" value="0">
 <div class="look"><button id="lookL" aria-label="Mirar izquierda">◀</button><button id="lookC" aria-label="Mirar al frente">◎</button><button id="lookR" aria-label="Mirar derecha">▶</button></div>
 </div>
 <div id="err" role="alert"></div>
