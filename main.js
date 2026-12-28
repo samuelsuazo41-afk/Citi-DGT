@@ -839,6 +839,20 @@ async function init(){
       for(const k of entry){const off=-carW/2+(k+.5)*laneW;
        arrow(cx+nx*off,cz+nz*off,endB?ux:-ux,endB?uz:-uz,'through',.0057);
        sigCounts.roundaboutEntryArrows++;}
+      // Ceda en suelo en la entrada (v3.8): solo donde no manda ya un
+      // semáforo ni un stop/ceda OSM a <=25 m del acceso.
+      if(entry.length&&!(data.signs||[]).some(sg=>['traffic_signals','stop','give_way'].includes(sg.k)&&
+          Math.hypot(sg.x-node[0],sg.z-node[1])<=25)){
+       const dirx=endB?ux:-ux,dirz=endB?uz:-uz;
+       const offC=-carW/2+(entry[0]+entry.length/2)*laneW,halfW=entry.length*laneW/2-.15;
+       const gx=node[0]-dirx*4.6,gz=node[1]-dirz*4.6;
+       for(let o=-halfW;o<halfW;o+=.9)
+        quad([gx-dirx*.22,gz-dirz*.22],[gx+dirx*.22,gz+dirz*.22],offC+o+.3,.3,white,.0056);
+       const apex=[gx-dirx*3.6+nx*offC,gz-dirz*3.6+nz*offC],
+        b1=[gx-dirx*1.4+nx*(offC-1.15),gz-dirz*1.4+nz*(offC-1.15)],
+        b2=[gx-dirx*1.4+nx*(offC+1.15),gz-dirz*1.4+nz*(offC+1.15)];
+       bar(apex,b1,.14,white,.0056);bar(apex,b2,.14,white,.0056);bar(b1,b2,.14,white,.0056);
+       sigCounts.roundaboutYieldGround=(sigCounts.roundaboutYieldGround||0)+1;}
       // Salida: flecha en cada carril que abandona el anillo, alineada
       // con su centro y apuntando fuera de la rotonda.
       const exit=endB?Array.from({length:r.lb||0},(_,k)=>k)
@@ -900,8 +914,17 @@ async function init(){
  // - Sentido prohibido derivado (inferido) en la salida de vías de
  //   sentido único que desembocan en cruce: disco rojo con banda.
  // Todo instanciado: 1 draw call por tipo de señal.
- {const nearestRoad=(x,z)=>{let best=null,bd=1e9;
-   for(const r of data.roads)for(let k=0;k<r.pts.length-1;k++){const a=r.pts[k],b=r.pts[k+1];
+ {let segGridV=null;
+  const nearestRoad=(x,z)=>{ // rejilla: solo segmentos a <=30 m del punto
+   if(!segGridV){segGridV=new Map();
+    for(const r of data.roads)for(let k=0;k<r.pts.length-1;k++){
+     const a=r.pts[k],b=r.pts[k+1],sg={r,a,b};
+     for(let gx=Math.floor((Math.min(a[0],b[0])-30)/50);gx<=Math.floor((Math.max(a[0],b[0])+30)/50);gx++)
+      for(let gz=Math.floor((Math.min(a[1],b[1])-30)/50);gz<=Math.floor((Math.max(a[1],b[1])+30)/50);gz++){
+       const key=gx+','+gz;if(!segGridV.has(key))segGridV.set(key,[]);
+       segGridV.get(key).push(sg);}}}
+   let best=null,bd=1e9;
+   for(const{r,a,b}of(segGridV.get(Math.floor(x/50)+','+Math.floor(z/50))||[])) {
     const dx=b[0]-a[0],dz=b[1]-a[1],L2=dx*dx+dz*dz||1;
     let t=((x-a[0])*dx+(z-a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));
     const qx=a[0]+dx*t,qz=a[1]+dz*t,d=Math.hypot(x-qx,z-qz);
@@ -914,7 +937,7 @@ async function init(){
   const poleSide=(x,z,best,dir)=>{ // acera derecha del que se aproxima
    const nx=-dir[1],nz=dir[0],lat=best.r.w/2+.65;
    return [best.qx+nx*lat,best.qz+nz*lat];};
-  const items={stop:[],give_way:[],speed:[],noentry:[]};
+  const items={stop:[],give_way:[],speed:[],noentry:[],giratorio:[],mandatory:[],onlydirs:[],noturn:[],crosswalk:[],bus:[],living:[],deadend:[],onewayinfo:[],rbwarn:[],pedwarn:[],twoway:[]};
   for(const sg of (data.signs||[]).filter(x=>['stop','give_way'].includes(x.k))){
    const {best,bd}=nearestRoad(sg.x,sg.z);if(!best||bd>25)continue;
    const dir=approachDir(best),[bx,bz]=poleSide(sg.x,sg.z,best,dir);
@@ -947,6 +970,221 @@ async function init(){
      if(far(seenNo,px,pz,30)){seenNo.push([px,pz]);
       items.noentry.push({x:px,z:pz,fx:dir[0],fz:dir[1],back:-1});}}
    }}
+
+  // ===== Vertical aprovechable del catálogo DGT (v3.8) =====
+  // Estudio: el catálogo oficial (RD 465/2025, anexo I) tiene cientos de
+  // variantes P/R/S; en este mapa urbano solo se coloca lo que el dato
+  // sostiene sin inventar: OSM real (pasos, paradas bus, stop/ceda) o
+  // derivado por regla de la red legal (sentidos/carriles/velocidad),
+  // marcado inferido en el informe. Nada de parking, servicios, escolar
+  // ni restricciones de masa/giro sin dato: eso sería inventar.
+  // Varias señales compatibles comparten poste (ver agrupación abajo):
+  // p. ej. R-1 ceda + R-402 giratorio en la entrada de glorieta, o
+  // R-400/R-403/R-302/R-303 + R-301 en una intersección.
+  const vCounts={rbYield:0,rbGiratorio:0,mandatory:0,onlyDirs:0,noTurn:0,
+   crosswalk:0,bus:0,living:0,deadEnd:0,onewayInfo:0,rbWarn:0,pedWarn:0,twoWay:0};
+  const major=r=>['secondary','tertiary'].includes(r.c);
+  const rightOf=dir=>[-dir[1],dir[0]]; // derecha del conductor (z sur+)
+  const addSign=(list,it,minD=0)=>{
+   if(minD&&list.some(q=>q.v===it.v&&Math.hypot(q.x-it.x,q.z-it.z)<minD))return false;
+   list.push(it);return true;};
+  const roadLen=r=>{let L=0;for(let i=1;i<r.pts.length;i++)
+   L+=Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]);return L;};
+  // Punto a `dist` metros desde un extremo de la vía, con dirección de
+  // entrada (end=0: se entra avanzando; end=1: se entra retrocediendo).
+  const fromEnd=(r,end,dist)=>{
+   const pts=end===0?r.pts:[...r.pts].reverse();let d=dist;
+   for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],
+    L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<.01)continue;
+    if(d<=L)return{pt:[a[0]+(b[0]-a[0])*d/L,a[1]+(b[1]-a[1])*d/L],
+     dir:[(b[0]-a[0])/L,(b[1]-a[1])/L]};
+    d-=L;}
+   const a=pts[pts.length-2]||pts[0],b=pts[pts.length-1],
+    L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
+   return{pt:b,dir:[(b[0]-a[0])/L,(b[1]-a[1])/L]};};
+  const poleAt=(pt,dir,lat)=>{const n=rightOf(dir);
+   return[pt[0]+n[0]*lat,pt[1]+n[1]*lat];};
+  const nearKind=(x,z,kinds,rad)=>(data.signs||[]).some(sg=>
+   kinds.includes(sg.k)&&Math.hypot(sg.x-x,sg.z-z)<=rad);
+  // --- Glorietas: R-402 en toda entrada + R-1 donde no manda semáforo
+  // ni stop/ceda OSM (48 de 59 entradas en la auditoría v3.5), mismo
+  // poste. P-4 de aviso a ~38 m solo en accesos de avenida.
+  {const rbNodes=new Set();
+   for(const r of data.roads)if(r.roundabout)
+    for(const pt of r.pts)rbNodes.add(pt[0]+','+pt[1]);
+   data.roads.forEach(r=>{if(r.roundabout||r.c==='service')return;
+    for(const end of[0,1]){const node=end===0?r.pts[0]:r.pts[r.pts.length-1];
+     if(!rbNodes.has(node[0]+','+node[1]))continue;
+     const lanes=end===1?r.lf:r.lb;if(!lanes)continue;
+     // Dirección de aproximación: hacia el nodo del anillo.
+     const a=end===1?r.pts[r.pts.length-2]:r.pts[1],b=node,
+      L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,dir=[(b[0]-a[0])/L,(b[1]-a[1])/L];
+     const back=[node[0]-dir[0]*5.5,node[1]-dir[1]*5.5];
+     const[px,pz]=poleAt(back,dir,r.w/2+.65);
+     const base={x:px,z:pz,fx:-dir[0],fz:-dir[1],back:1};
+     if(addSign(items.giratorio,{...base,v:'R-402',prio:1},14))vCounts.rbGiratorio++;
+     if(!nearKind(node[0],node[1],['traffic_signals','stop','give_way'],25))
+      if(addSign(items.give_way,{...base,v:'R-1-gl',prio:0},14))vCounts.rbYield++;
+     if(major(r)&&roadLen(r)>55){
+      const w=fromEnd(r,end===1?0:1,roadLen(r)-38);
+      const[wx,wz]=poleAt(w.pt,dir,r.w/2+.65);
+      if(addSign(items.rbwarn,{x:wx,z:wz,fx:-dir[0],fz:-dir[1],v:'P-4',prio:3,back:1},30))
+       vCounts.rbWarn++;}}});}
+  // --- Intersecciones: dirección obligatoria / únicas direcciones /
+  // giro prohibido derivados del grafo legal (sentidos OSM). Solo donde
+  // el dato decide: única salida legal en giro (R-400), dos salidas con
+  // una tercera geométrica ilegal en avenida (R-403), o giro ilegal con
+  // alternativas en avenida (R-302/R-303). Sin saturar: en residencial
+  // solo el giro único no evidente.
+  {const out=new Map(),inc=new Map(),geom=new Map();
+   const push=(m,k,v)=>{if(!m.has(k))m.set(k,[]);m.get(k).push(v);};
+   data.roads.forEach((r,ri)=>{for(let i=0;i<r.pts.length-1;i++){
+    const a=r.pts[i],b=r.pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    if(L<.5)continue;const u=[(b[0]-a[0])/L,(b[1]-a[1])/L];
+    push(geom,a[0]+','+a[1],{ri,i,u});push(geom,b[0]+','+b[1],{ri,i,u:[-u[0],-u[1]]});
+    if(r.lf){push(out,a[0]+','+a[1],{ri,i,u});push(inc,b[0]+','+b[1],{ri,i,u});}
+    if(r.lb){push(out,b[0]+','+b[1],{ri,i,u:[-u[0],-u[1]]});
+     push(inc,a[0]+','+a[1],{ri,i,u:[-u[0],-u[1]]});}}});
+   const turnDeg=(u,v)=>Math.atan2(u[0]*v[1]-u[1]*v[0],u[0]*v[0]+u[1]*v[1])*180/Math.PI;
+   const kindOf=a=>Math.abs(a)<35?'straight':(a<-35?'left':'right');
+   for(const[nodeKey,ins]of inc){
+    const arms=geom.get(nodeKey)||[];if(arms.length<3)continue;
+    const node=nodeKey.split(',').map(Number);
+    for(const e of ins){const r=data.roads[e.ri];
+     if(r.roundabout||r.c==='service')continue;
+     const outs=[];
+     for(const o of(out.get(nodeKey)||[])){
+      if(o.ri===e.ri&&o.i===e.i)continue; // cambio de sentido no cuenta
+      if(data.roads[o.ri].roundabout)continue;
+      if(!outs.some(q=>Math.abs(turnDeg(o.u,q.u))<12))outs.push(o);}
+     if(!outs.length)continue;
+     const legal=outs.map(o=>kindOf(turnDeg(e.u,o.u)));
+     const illegal=[];
+     for(const g of arms){if(g.ri===e.ri&&g.i===e.i)continue;
+      if(data.roads[g.ri].roundabout)continue;
+      if(outs.some(o=>Math.abs(turnDeg(g.u,o.u))<12))continue;
+      const a=turnDeg(e.u,g.u);if(Math.abs(a)>150)continue;
+      const k=kindOf(a);if(!illegal.includes(k))illegal.push(k);}
+     const back=[node[0]-e.u[0]*7.5,node[1]-e.u[1]*7.5];
+     const[px,pz]=poleAt(back,e.u,r.w/2+.65);
+     const base={x:px,z:pz,fx:-e.u[0],fz:-e.u[1],back:1};
+     if(outs.length===1&&(legal[0]!=='straight'||(major(r)&&illegal.length))){
+      if(addSign(items.mandatory,{...base,v:legal[0],prio:1},25))vCounts.mandatory++;
+     }else if(major(r)&&outs.length===2&&illegal.length&&!legal.includes('straight')){
+      const v=[...new Set(legal)].sort().join('+');
+      if(addSign(items.onlydirs,{...base,v,prio:1},22))vCounts.onlyDirs++;
+     }else if(major(r)&&outs.length>=2){
+      for(const k of illegal){if(k==='straight')continue;
+       if(addSign(items.noturn,{...base,v:k,prio:1},22))vCounts.noTurn++;}
+     }}}}
+  // --- Paso de peatones S-13: pasos OSM sin semáforo en avenida
+  // (secundaria/terciaria). Los 1.278 sin semáforo en residencial se
+  // quedan para una fase por zona: ponerlos todos saturaría el mapa.
+  // Una cara por sentido legal, en el mismo poste. P-20a de aviso a
+  // 30 m solo en secundaria sin semáforo.
+  {const seen=[];
+   for(const sg of(data.signs||[]).filter(x=>x.k==='crossing')){
+    if(seen.some(q=>Math.hypot(q[0]-sg.x,q[1]-sg.z)<12))continue;
+    const{best,bd}=nearestRoad(sg.x,sg.z);
+    if(!best||bd>18||!major(best.r))continue;
+    if(nearKind(sg.x,sg.z,['traffic_signals'],35))continue;
+    seen.push([sg.x,sg.z]);const r=best.r;
+    for(const fwd of[true,false]){
+     if(fwd&&!r.lf)continue;if(!fwd&&!r.lb)continue;
+     const dir=fwd?[best.ux,best.uz]:[-best.ux,-best.uz];
+     const[px,pz]=poleAt([sg.x,sg.z],dir,r.w/2+.65);
+     if(addSign(items.crosswalk,{x:px,z:pz,fx:-dir[0],fz:-dir[1],v:'S-13',prio:4,back:1},0))
+      vCounts.crosswalk++;
+     if(r.c==='secondary'){
+      const ax=sg.x-dir[0]*30,az=sg.z-dir[1]*30;
+      const nb=nearestRoad(ax,az);
+      if(nb.best&&nb.best.r===r&&nb.bd<r.w/2+4){
+       const[wx,wz]=poleAt([ax,az],dir,r.w/2+.65);
+       if(addSign(items.pedwarn,{x:wx,z:wz,fx:-dir[0],fz:-dir[1],v:'P-20a',prio:3,back:1},25))
+        vCounts.pedWarn++;}}}}}
+  // --- Parada de autobús S-19: puntos OSM reales (185), cara al
+  // tráfico del lado en que está la parada.
+  for(const sg of(data.signs||[]).filter(x=>x.k==='bus_stop')){
+   const{best,bd}=nearestRoad(sg.x,sg.z);if(!best||bd>25)continue;
+   const r=best.r,n=[-best.uz,best.ux];
+   const side=Math.sign((sg.x-best.qx)*n[0]+(sg.z-best.qz)*n[1])||1;
+   // Sentido cuyo lado derecho es el de la parada; si no es legal, el otro.
+   let dir=side>0?[best.ux,best.uz]:[-best.ux,-best.uz];
+   if(dir[0]===best.ux&&dir[1]===best.uz&&!r.lf)dir=[-best.ux,-best.uz];
+   if(dir[0]===-best.ux&&dir[1]===-best.uz&&!r.lb)dir=[best.ux,best.uz];
+   const[px,pz]=poleAt([best.qx,best.qz],dir,r.w/2+.65);
+   if(addSign(items.bus,{x:px,z:pz,fx:-dir[0],fz:-dir[1],v:'S-19',prio:4,back:1},16))
+    vCounts.bus++;}
+  // --- Zona de coexistencia S-47, calzada sin salida S-15a, sentido
+  // único S-11 y circulación en dos sentidos P-25: derivados de clase
+  // de vía y sentidos, con separación mínima para no saturar.
+  for(const es of ends.values()){
+   if(es.length<2)continue;
+   for(const{ri,end,pt}of es){const r=data.roads[ri];
+    const entering=(end===0&&r.lf)||(end===1&&r.lb);if(!entering)continue;
+    const w=fromEnd(r,end,6),dir=w.dir;
+    const[px,pz]=poleAt(w.pt,dir,r.w/2+.65);
+    const base={x:px,z:pz,fx:-dir[0],fz:-dir[1],back:1};
+    if(r.c==='living_street'&&es.some(o=>o.ri!==ri&&data.roads[o.ri].c!=='living_street'))
+     if(addSign(items.living,{...base,v:'S-47',prio:4},40))vCounts.living++;
+    if(r.oneway&&major(r)&&es.some(o=>o.ri!==ri&&!data.roads[o.ri].oneway)){
+     const lanes=Math.min(3,(r.lf||0)+(r.lb||0));
+     if(addSign(items.onewayinfo,{...base,v:'S-11-'+lanes,prio:4},60))vCounts.onewayInfo++;}}}
+  {const endCount=new Map();
+   for(const[pt,es]of ends)endCount.set(pt,es.length);
+   data.roads.forEach(r=>{
+    if(r.c==='service'||r.roundabout)return;
+    for(const end of[0,1]){
+     const deadPt=end===0?r.pts[0]:r.pts[r.pts.length-1];
+     const entryPt=end===0?r.pts[r.pts.length-1]:r.pts[0];
+     if(endCount.get(deadPt[0]+','+deadPt[1])!==1)continue;
+     if((endCount.get(entryPt[0]+','+entryPt[1])||0)<2)continue;
+     if(roadLen(r)<45&&!major(r))continue;
+     if(roadLen(r)<30)continue;
+     // Se entra desde entryPt: si el fondo está al final, avance lf.
+     if(end===1&&!r.lf)continue;if(end===0&&!r.lb)continue;
+     const w=fromEnd(r,end===1?0:1,6),dir=w.dir;
+     const[px,pz]=poleAt(w.pt,dir,r.w/2+.65);
+     if(addSign(items.deadend,{x:px,z:pz,fx:-dir[0],fz:-dir[1],v:'S-15a',prio:4,back:1},25))
+      vCounts.deadEnd++;}});
+   // P-25: al salir de un sentido único de avenida hacia vía de doble
+   // sentido, aviso antes del cruce.
+   for(const es of ends.values()){if(es.length<2)continue;
+    for(const{ri,end,pt}of es){const r=data.roads[ri];
+     if(!r.oneway||!major(r))continue;
+     const exiting=(r.oneway===1&&end===1)||(r.oneway===-1&&end===0);
+     if(!exiting)continue;
+     if(!es.some(o=>o.ri!==ri&&!data.roads[o.ri].oneway&&data.roads[o.ri].c!=='service'))continue;
+     const w=fromEnd(r,end===1?0:1,Math.max(6,roadLen(r)-22)),dir=w.dir;
+     const[px,pz]=poleAt(w.pt,dir,r.w/2+.65);
+     if(addSign(items.twoway,{x:px,z:pz,fx:-dir[0],fz:-dir[1],v:'P-25',prio:3,back:1},60))
+      vCounts.twoWay++;}}}
+  // Prioridades de apilado en poste compartido para las ya existentes.
+  items.stop.forEach(it=>it.prio=0);items.give_way.forEach(it=>{if(it.prio===undefined)it.prio=0;});
+  items.noentry.forEach(it=>it.prio=1);items.speed.forEach(it=>it.prio=2);
+  // Agrupación en postes: señales a <=6 m con cara igual u opuesta
+  // comparten poste (máx. 3 por cara), apiladas por prioridad. Así no
+  // se desperdicia un poste por señal donde coinciden compatibles.
+  const allItems=Object.values(items).flat();
+  const poles=[];
+  for(const it of[...allItems].sort((a,b)=>(a.prio??4)-(b.prio??4))){
+   let pole=null;
+   for(const q of poles){
+    if(Math.hypot(q.x-it.x,q.z-it.z)>6)continue;
+    const dot=q.fx*it.fx+q.fz*it.fz;
+    const side=dot>.85?0:(dot<-.85?1:-1);if(side<0)continue;
+    if(q.slots[side]>=3)continue;
+    pole=q;it.slot=q.slots[side]++;break;}
+   if(!pole){pole={x:it.x,z:it.z,fx:it.fx,fz:it.fz,slots:[1,0],members:[]};
+    poles.push(pole);it.slot=0;}
+   it.x=pole.x;it.z=pole.z;it.pole=pole;pole.members.push(it);
+   it.h=[.028,.0215,.015][it.slot];}
+  window.__citiVertical={...vCounts,
+   stop:items.stop.length,yieldTotal:items.give_way.length,
+   speed:items.speed.length,noEntry:items.noentry.length,
+   signs:allItems.length,poles:poles.length,
+   multiPoles:poles.filter(q=>q.members.length>1).length,
+   maxPerPole:Math.max(...poles.map(q=>q.members.length))};window.__citiPoles=poles;
   // Despeje: ningún poste derivado dentro de la envolvente de ninguna
   // calzada (esquina de cruce / calzada paralela). Se retrocede por la
   // acera y se abre lateral hasta quedar fuera; rejilla espacial 50 m.
@@ -957,31 +1195,42 @@ async function init(){
     for(let q=0;q<=steps;q++){const x=a[0]+(b[0]-a[0])*q/steps,z=a[1]+(b[1]-a[1])*q/steps,
      key=Math.floor(x/50)+','+Math.floor(z/50);
      if(!grid.has(key))grid.set(key,[]);grid.get(key).push(sg);}}
-   const clearAt=(x,z)=>{const gx=Math.floor(x/50),gz=Math.floor(z/50);
+   const inBuilding=(x,z)=>{for(const poly of(bGrid.get(Math.floor(x/50)+','+Math.floor(z/50))||[])){
+     let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+      const xi=poly[i][0],zi=poly[i][1],xj=poly[j][0],zj=poly[j][1];
+      if(((zi>z)!==(zj>z))&&(x<(xj-xi)*(z-zi)/(zj-zi)+xi))inside=!inside;}
+     if(inside)return true;}return false;};
+   const clearAt=(x,z)=>{if(inBuilding(x,z))return false;
+    const gx=Math.floor(x/50),gz=Math.floor(z/50);
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
      for(const sg of (grid.get((gx+i)+','+(gz+j))||[])){
       const dx=sg.b[0]-sg.a[0],dz=sg.b[1]-sg.a[1],L2=dx*dx+dz*dz||1;
       let t=((x-sg.a[0])*dx+(z-sg.a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));
       if(Math.hypot(x-(sg.a[0]+dx*t),z-(sg.a[1]+dz*t))<sg.h+.25)return false;}
     return true;};
-   for(const list of Object.values(items))for(const it of list){
-    if(clearAt(it.x,it.z))continue;
+   for(const pole of poles){
+    if(clearAt(pole.x,pole.z))continue;
+    const it=pole.members[0];
     const bx=it.fx*(it.back||-1),bz=it.fz*(it.back||-1),rx=it.fz,rz=-it.fx;
     let done=false;
-    for(let back=2;back<=12&&!done;back+=2)
-     for(let lat=0;lat<=5;lat+=1){
-      const x=it.x+bx*back+rx*lat,z=it.z+bz*back+rz*lat;
-      if(clearAt(x,z)){it.x=x;it.z=z;done=true;break;}}
-    it.cleared=done;}}
+    for(let back=0;back<=22&&!done;back+=2)
+     for(let lat=-9;lat<=11;lat+=1){
+      const x=pole.x+bx*back+rx*lat,z=pole.z+bz*back+rz*lat;
+      if(clearAt(x,z)){pole.x=x;pole.z=z;
+       for(const m of pole.members){m.x=x;m.z=z;}done=true;break;}}
+    pole.cleared=done;}
+   window.__citiVertical.polesInRoad=poles.filter(q=>!clearAt(q.x,q.z)).length;}
   if(window.__citiSignaling)Object.assign(window.__citiSignaling,
    {stopSigns:items.stop.length,yieldSigns:items.give_way.length,
     speedSigns:items.speed.length,noEntrySigns:items.noentry.length});
-  const all=[...items.stop,...items.give_way,...items.speed,...items.noentry];
   const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0004,.0004,.028,6),
-   new THREE.MeshLambertMaterial({color:0x777777}),Math.max(1,all.length));
+   new THREE.MeshLambertMaterial({color:0x777777}),Math.max(1,poles.length));
   const m=new THREE.Matrix4(),one=new THREE.Vector3(1,1,1);
-  all.forEach((it,i)=>{const y=groundY(it.x,it.z)+deckLiftAt(it.x,it.z);
-   m.compose(new THREE.Vector3(it.x*S,y+.014,it.z*S),new THREE.Quaternion(),one);
+  poles.forEach((q,i)=>{const y=groundY(q.x,q.z)+deckLiftAt(q.x,q.z);
+   const maxSlot=Math.max(...q.members.map(it=>it.slot));
+   const h=[.029,.030,.032][maxSlot];
+   m.compose(new THREE.Vector3(q.x*S,y+h/2,q.z*S),new THREE.Quaternion(),
+    new THREE.Vector3(1,h/.028,1));
    pole.setMatrixAt(i,m);});
   layers.vertical.add(pole);
   const shapeGeo=(pts)=>{const sh=new THREE.Shape();
@@ -989,7 +1238,7 @@ async function init(){
    return new THREE.ShapeGeometry(sh);};
   const oct=[];for(let i=0;i<8;i++){const a=Math.PI/8+i*Math.PI/4;
    oct.push([Math.cos(a)*.32,Math.sin(a)*.32]);}
-  const place=(mesh,list,h=.026,fwd=.11)=>{list.forEach((it,i)=>{
+  const place=(mesh,list,h=.026,fwd=.11)=>{list.forEach((it,i)=>{h=it.h??.026;
    const y=groundY(it.x,it.z)+deckLiftAt(it.x,it.z);
    const yaw=Math.atan2(it.fx,it.fz);
    const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,yaw,0));
@@ -1026,7 +1275,104 @@ async function init(){
    const mesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(.0042,.0042),
     new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.FrontSide}),
     Math.max(1,list.length));
-   place(mesh,list,.026,.17);}}
+   place(mesh,list,.026,.17);}
+  // Pictogramas DGT en lienzo (una textura por tipo/variante, instanciado):
+  // obligación azul, prohibición giro, peligro triangular e indicación.
+  const signTex=draw=>{const cv=document.createElement('canvas');
+   cv.width=cv.height=128;const c=cv.getContext('2d');draw(c);
+   const t=new THREE.CanvasTexture(cv);t.anisotropy=4;return t;};
+  const arrowDraw=(c,x,y,ang,len=42,w=13,color='#fff')=>{
+   c.save();c.translate(x,y);c.rotate(ang);c.fillStyle=color;
+   c.fillRect(-w/2,-len/2,w,len*.62);
+   c.beginPath();c.moveTo(0,-len/2-14);c.lineTo(w*1.15,-len/2+12);
+   c.lineTo(-w*1.15,-len/2+12);c.closePath();c.fill();c.restore();};
+  const blueDisc=(c)=>{c.fillStyle='#1450a0';c.beginPath();
+   c.arc(64,64,60,0,7);c.fill();c.strokeStyle='#fff';c.lineWidth=5;
+   c.beginPath();c.arc(64,64,56,0,7);c.stroke();};
+  const blueSquare=c=>{c.fillStyle='#1450a0';c.fillRect(4,4,120,120);
+   c.strokeStyle='#fff';c.lineWidth=5;c.strokeRect(9,9,110,110);};
+  const dangerTri=c=>{c.fillStyle='#fff';c.beginPath();
+   c.moveTo(64,8);c.lineTo(122,112);c.lineTo(6,112);c.closePath();c.fill();
+   c.strokeStyle='#d92323';c.lineWidth=13;c.stroke();};
+  const pedDraw=(c,x,y,s,color='#111')=>{c.fillStyle=color;c.strokeStyle=color;
+   c.beginPath();c.arc(x,y-22*s,7*s,0,7);c.fill();c.lineWidth=7*s;c.lineCap='round';
+   c.beginPath();c.moveTo(x,y-14*s);c.lineTo(x-3*s,y+8*s);
+   c.moveTo(x-3*s,y+8*s);c.lineTo(x-13*s,y+26*s);
+   c.moveTo(x-3*s,y+8*s);c.lineTo(x+11*s,y+24*s);
+   c.moveTo(x,y-8*s);c.lineTo(x+14*s,y+4*s);
+   c.moveTo(x,y-8*s);c.lineTo(x-13*s,y+2*s);c.stroke();};
+  const TEX={
+   'mandatory-left':c=>{blueDisc(c);arrowDraw(c,64,70,-Math.PI/2);},
+   'mandatory-right':c=>{blueDisc(c);arrowDraw(c,64,70,Math.PI/2);},
+   'mandatory-straight':c=>{blueDisc(c);arrowDraw(c,64,70,0);},
+   'only-left+right':c=>{blueDisc(c);arrowDraw(c,44,72,-Math.PI/2,36,11);
+    arrowDraw(c,84,72,Math.PI/2,36,11);},
+   'only-left+straight':c=>{blueDisc(c);arrowDraw(c,44,72,-Math.PI/2,36,11);
+    arrowDraw(c,84,72,0,36,11);},
+   'only-right+straight':c=>{blueDisc(c);arrowDraw(c,44,72,0,36,11);
+    arrowDraw(c,84,72,Math.PI/2,36,11);},
+   'noturn-left':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,60,0,7);c.fill();
+    arrowDraw(c,64,70,-Math.PI/2,42,13,'#111');
+    c.strokeStyle='#d92323';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();
+    c.beginPath();c.moveTo(24,104);c.lineTo(104,24);c.stroke();},
+   'noturn-right':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,60,0,7);c.fill();
+    arrowDraw(c,64,70,Math.PI/2,42,13,'#111');
+    c.strokeStyle='#d92323';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();
+    c.beginPath();c.moveTo(24,104);c.lineTo(104,24);c.stroke();},
+   'giratorio':c=>{blueDisc(c);c.strokeStyle='#fff';c.lineWidth=11;
+    c.beginPath();c.arc(64,64,30,Math.PI*.15,Math.PI*1.55);c.stroke();
+    arrowDraw(c,38,44,-2.25,26,10);},
+   'crosswalk':c=>{blueSquare(c);c.fillStyle='#fff';c.beginPath();
+    c.moveTo(64,18);c.lineTo(112,104);c.lineTo(16,104);c.closePath();c.fill();
+    pedDraw(c,64,62,.82);c.fillStyle='#111';
+    for(let i=0;i<3;i++)c.fillRect(34+i*22,96,13,7);},
+   'bus':c=>{blueSquare(c);c.fillStyle='#fff';c.fillRect(28,26,72,62);
+    c.fillStyle='#1450a0';c.fillRect(35,34,58,24);c.fillRect(35,66,16,12);
+    c.fillRect(77,66,16,12);c.fillStyle='#fff';
+    c.beginPath();c.arc(42,94,9,0,7);c.arc(86,94,9,0,7);c.fill();},
+   'living':c=>{blueSquare(c);c.strokeStyle='#fff';c.lineWidth=7;
+    c.beginPath();c.moveTo(24,58);c.lineTo(52,34);c.lineTo(80,58);c.stroke();
+    c.strokeRect(32,58,40,34);pedDraw(c,94,72,.72,'#fff');
+    c.fillStyle='#fff';c.font='bold 26px system-ui';c.textAlign='center';
+    c.fillText('20',52,118);},
+   'deadend':c=>{c.fillStyle='#fff';c.fillRect(4,4,120,120);
+    c.strokeStyle='#111';c.lineWidth=5;c.strokeRect(7,7,114,114);
+    c.fillStyle='#d92323';c.fillRect(18,18,92,24);
+    c.fillStyle='#111';c.fillRect(55,42,18,66);},
+   'oneway-1':c=>{blueSquare(c);arrowDraw(c,64,72,0,52,15);},
+   'oneway-2':c=>{blueSquare(c);arrowDraw(c,42,72,0,52,14);
+    arrowDraw(c,86,72,0,52,14);},
+   'oneway-3':c=>{blueSquare(c);arrowDraw(c,30,72,0,52,12);
+    arrowDraw(c,64,72,0,52,12);arrowDraw(c,98,72,0,52,12);},
+   'rbwarn':c=>{dangerTri(c);c.strokeStyle='#111';c.lineWidth=8;
+    c.beginPath();c.arc(64,78,22,0,7);c.stroke();
+    arrowDraw(c,42,62,-2.25,20,8,'#111');},
+   'pedwarn':c=>{dangerTri(c);pedDraw(c,64,74,.9);},
+   'twoway':c=>{dangerTri(c);arrowDraw(c,48,80,0,38,10,'#111');
+    arrowDraw(c,80,80,Math.PI,38,10,'#111');}};
+  const canvasSigns=(list,keyOf)=>{
+   const byKey=new Map();
+   for(const it of list){const k=keyOf(it);
+    if(!byKey.has(k))byKey.set(k,[]);byKey.get(k).push(it);}
+   for(const[k,group]of byKey){if(!TEX[k])continue;
+    const geo=new THREE.PlaneGeometry(.0064,.0064);
+    place(basic(geo,0x8a8f94,group.length),flipped(group),.026,.09);
+    const mesh=new THREE.InstancedMesh(geo,
+     new THREE.MeshBasicMaterial({map:signTex(TEX[k]),transparent:true,
+      side:THREE.FrontSide}),Math.max(1,group.length));
+    place(mesh,group,.026,.14);}};
+  canvasSigns(items.giratorio,()=>'giratorio');
+  canvasSigns(items.mandatory,it=>'mandatory-'+it.v);
+  canvasSigns(items.onlydirs,it=>'only-'+it.v);
+  canvasSigns(items.noturn,it=>'noturn-'+it.v);
+  canvasSigns(items.crosswalk,()=>'crosswalk');
+  canvasSigns(items.bus,()=>'bus');
+  canvasSigns(items.living,()=>'living');
+  canvasSigns(items.deadend,()=>'deadend');
+  canvasSigns(items.onewayinfo,it=>'oneway-'+it.v.slice(-1));
+  canvasSigns(items.rbwarn,()=>'rbwarn');
+  canvasSigns(items.pedwarn,()=>'pedwarn');
+  canvasSigns(items.twoway,()=>'twoway');}
  // ===== Sistema semafórico de circulación =====
  // 128 puntos OSM -> cruces por proximidad (enlace simple 40 m). Cada semáforo
  // se asocia a su acceso (calle más cercana, sentido hacia el centro del cruce),
@@ -1214,7 +1560,7 @@ async function init(){
   layers.semaforos.add(pole,head,lamp,stopMesh,pedPole,pedHead,pedLamp);
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona con altura/panorámica ajustables`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona con altura/panorámica ajustables · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
