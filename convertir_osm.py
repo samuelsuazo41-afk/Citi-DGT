@@ -1,89 +1,366 @@
 #!/usr/bin/env python3
-"""Convierte extracto OSM (Overpass, out geom) a capas compactas para Ruls-dgt.
-Origen local: centro de Girona. X este, Z sur, metros. Datos © OpenStreetMap, ODbL."""
-import json, math, collections, sys
-SRC=sys.argv[1] if len(sys.argv)>1 else '/tmp/girona-osm.json'
-LAT0,LON0=41.9770,2.8200
-KX=111320*math.cos(math.radians(LAT0)); KZ=110540
-def P(g): return [round((g['lon']-LON0)*KX), round((LAT0-g['lat'])*KZ)]
-def simp(pts,eps=3):
-    if len(pts)<=2: return pts
-    a,b=pts[0],pts[-1]; dx,dz=b[0]-a[0],b[1]-a[1]; L=math.hypot(dx,dz) or 1
-    d=[abs((p[0]-a[0])*dz-(p[1]-a[1])*dx)/L for p in pts]; i=max(range(len(pts)),key=lambda j:d[j])
-    if d[i]<=eps: return [a,b]
-    return simp(pts[:i+1],eps)[:-1]+simp(pts[i:],eps)
+"""Convierte un extracto OSM (Overpass, `out geom`) a las capas de Citi-DGT.
+
+Reproducible y sin pérdida de capas: regenera `data/girona.json` y
+`data/grafo.json` con el mismo esquema que consume `main.js`
+(roads con lf/lb/lane_w/w_old/conf/turn, signs, green con huella,
+water, signals, buildings) y añade, sin romper compatibilidad,
+anchos/aceras/carril bici-bus/parking/restricciones de giro cuando
+OSM los trae. Lo no etiquetado se infiere y queda marcado `inferido`;
+nunca se presenta como dato real.
+
+Uso:
+  python3 convertir_osm.py --query          # consulta Overpass exacta
+  python3 convertir_osm.py extracto.json    # escribe data/*.json
+  python3 convertir_osm.py extracto.json --out-dir /tmp/salida
+  python3 convertir_osm.py --check data/girona.json data/grafo.json
+
+Origen local: centro de Girona. X este, Z sur, metros.
+Datos © OpenStreetMap contributors, ODbL 1.0.
+"""
+import argparse, collections, json, math, os, sys
+
+LAT0, LON0 = 41.9770, 2.8200
+BBOX = [41.963, 2.800, 41.991, 2.840]  # sur, oeste, norte, este
+KX = 111320 * math.cos(math.radians(LAT0)); KZ = 110540
+
+QUERY = """[out:json][timeout:180];
+(
+  way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"]({s},{w},{n},{e});
+  way["building"]({s},{w},{n},{e});
+  way["natural"~"^(water|wood|scrub)$"]({s},{w},{n},{e});
+  way["waterway"~"^(river|canal|stream)$"]({s},{w},{n},{e});
+  way["leisure"~"^(park|pitch|stadium|dog_park)$"]({s},{w},{n},{e});
+  relation["type"="multipolygon"]["natural"~"^(water|wood|scrub)$"]({s},{w},{n},{e});
+  relation["type"="multipolygon"]["leisure"~"^(park|pitch|stadium|dog_park)$"]({s},{w},{n},{e});
+  relation["type"="restriction"]({s},{w},{n},{e});
+  node["highway"~"^(traffic_signals|stop|give_way|crossing|bus_stop)$"]({s},{w},{n},{e});
+  node["traffic_sign"]({s},{w},{n},{e});
+  node["public_transport"="stop_position"]({s},{w},{n},{e});
+);
+out geom;""".format(s=BBOX[0], w=BBOX[1], n=BBOX[2], e=BBOX[3])
+
+DRIVE = {'motorway','trunk','primary','secondary','tertiary','unclassified',
+         'residential','living_street','service','motorway_link','trunk_link',
+         'primary_link','secondary_link','tertiary_link'}
+WIDTH = {'motorway':22,'trunk':18,'primary':14,'secondary':12,'tertiary':10,
+         'residential':7,'living_street':6,'service':5,'unclassified':7}
+LANE_W = {'motorway':3.5,'trunk':3.5,'primary':3.25,'secondary':3.25,
+          'tertiary':3.0,'residential':3.0,'living_street':2.8,
+          'service':2.8,'unclassified':3.0}
+SIGN_KINDS = {'traffic_signals','stop','give_way','crossing','bus_stop'}
+
+
+def P(g):
+    return [round((g['lon'] - LON0) * KX), round((LAT0 - g['lat']) * KZ)]
+
+
+def simp(pts, eps=3):
+    if len(pts) <= 2:
+        return pts
+    a, b = pts[0], pts[-1]
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    L = math.hypot(dx, dz) or 1
+    d = [abs((p[0]-a[0])*dz - (p[1]-a[1])*dx) / L for p in pts]
+    i = max(range(len(pts)), key=lambda j: d[j])
+    if d[i] <= eps:
+        return [a, b]
+    return simp(pts[:i+1], eps)[:-1] + simp(pts[i:], eps)
+
+
 def dedup(pts):
-    o=[]
+    out = []
     for p in pts:
-        if not o or p!=o[-1]: o.append(p)
-    return o
-DRIVE={'motorway','trunk','primary','secondary','tertiary','unclassified','residential','living_street','service','motorway_link','trunk_link','primary_link','secondary_link','tertiary_link'}
-WIDTH={'motorway':22,'trunk':18,'primary':14,'secondary':12,'tertiary':10,'residential':7,'living_street':6,'service':5,'unclassified':7}
-d=json.load(open(SRC)); roads=[]; buildings=[]; green=[]; water=[]; signals=[]
-nodeways=collections.Counter(); waynodes={}
-for e in d['elements']:
-    t=e.get('tags',{})
-    if e['type']=='node' and t.get('highway')=='traffic_signals': signals.append(P(e))
-    if e['type']!='way' or 'geometry' not in e: continue
-    pts=dedup([P(g) for g in e['geometry']])
-    if t.get('highway') in DRIVE and len(pts)>1:
-        ids=e.get('nodes',[]); waynodes[e['id']]=ids
-        for n in ids: nodeways[n]+=1
-        lanes=t.get('lanes'); 
-        try: lanes=int(lanes)
-        except: lanes=None
-        ms=t.get('maxspeed','')
-        try: ms=int(''.join(c for c in ms if c.isdigit()))
-        except: ms=None
-        roads.append({'id':e['id'],'c':t['highway'],'n':t.get('name',''),'w':WIDTH.get(t['highway'].replace('_link',''),8),
-          'oneway':1 if t.get('oneway') in ('yes','1','true') else (-1 if t.get('oneway')=='-1' else 0),
-          'lanes':lanes,'maxspeed':ms,'roundabout':1 if t.get('junction')=='roundabout' else 0,
-          'bridge':1 if t.get('bridge') not in (None,'no') else 0,'pts':simp(pts,2.5),'nodes':ids})
-    elif 'building' in t and len(pts)>3:
-        if pts[0]==pts[-1]: pts=pts[:-1]
-        s=simp(pts,1.5)
-        if len(s)>=3: pts=s
-        if len(pts)>=3:
-            lv=t.get('building:levels'); h=t.get('height')
-            try: h=float(str(h).split()[0])
-            except:
-                try: h=float(lv)*3.1
-                except: h=10
-            buildings.append({'pts':pts,'h':round(max(4,min(h,45)))})
-    elif t.get('natural')=='water' or t.get('waterway') in ('river','canal','stream'):
-        if len(pts)>2: water.append({'pts':simp(pts,4),'line':0 if pts[0]==pts[-1] else 1})
-    elif t.get('natural') in ('wood','scrub') or t.get('leisure') in ('park','pitch','stadium','dog_park'):
-        if len(pts)>3: green.append({'pts':simp(pts,4),'k':t.get('leisure') or t.get('natural')})
-# Grafo: nodos = extremos y cruces (nodo OSM compartido por >1 vía o repetido); aristas entre cruces
-junction={n for n,c in nodeways.items() if c>1}
-coords={}
-for r in roads:
-    for nid,pt in zip(r['nodes'],[P(g) for g in []]): pass
-# coordenadas desde geometría original por id de nodo
-for e in d['elements']:
-    if e['type']=='way' and 'geometry' in e and 'nodes' in e:
-        for nid,g in zip(e['nodes'],e['geometry']): coords[nid]=P(g)
-edges=[]; used=set()
-for r in roads:
-    ids=r['nodes']; start=0
-    for i in range(1,len(ids)):
-        if ids[i] in junction or i==len(ids)-1:
-            seg=ids[start:i+1]
-            if len(seg)>1:
-                pts=[coords[n] for n in seg]; length=sum(math.hypot(pts[j+1][0]-pts[j][0],pts[j+1][1]-pts[j][1]) for j in range(len(pts)-1))
-                edges.append({'from':seg[0],'to':seg[-1],'way':r['id'],'name':r['n'],'class':r['c'],'oneway':r['oneway'],
-                  'lanes':r['lanes'],'maxspeed':r['maxspeed'],'roundabout':r['roundabout'],'length_m':round(length),'pts':simp(pts,2.5)})
-                used.update((seg[0],seg[-1]))
-            start=i
-for r in roads: r.pop('nodes')
-nodes=[{'id':n,'x':coords[n][0],'z':coords[n][1]} for n in used if n in coords]
-out={'meta':{'nombre':'Girona piloto 3 km','bbox_lat_lon':[41.963,2.800,41.991,2.840],'origen':[LAT0,LON0],
- 'fuente':'© OpenStreetMap contributors, ODbL 1.0, vía Overpass API','extraido':d.get('osm3s',{}).get('timestamp_osm_base')},
- 'roads':roads,'buildings':buildings,'green':green,'water':water,'signals':signals}
-graph={'meta':out['meta'],'nodes':nodes,'edges':edges}
-import os
-base=os.path.join(os.path.dirname(__file__),'data'); os.makedirs(base,exist_ok=True)
-json.dump(out,open(base+'/girona.json','w'),ensure_ascii=False,separators=(',',':'))
-json.dump(graph,open(base+'/grafo.json','w'),ensure_ascii=False,separators=(',',':'))
-print({k:len(v) for k,v in out.items() if isinstance(v,list)},'nodes',len(nodes),'edges',len(edges))
-print('oneway',sum(1 for e in edges if e['oneway']),'roundabout edges',sum(1 for e in edges if e['roundabout']),'maxspeed',sum(1 for e in edges if e['maxspeed']))
+        if not out or p != out[-1]:
+            out.append(p)
+    return out
+
+
+def to_int(v):
+    try:
+        return int(float(str(v).split(';')[0]))
+    except Exception:
+        return None
+
+
+def to_float(v):
+    try:
+        return float(str(v).split()[0].replace(',', '.'))
+    except Exception:
+        return None
+
+
+def maxspeed(t):
+    raw = t.get('maxspeed') or t.get('maxspeed:forward') or t.get('maxspeed:backward')
+    if not raw:
+        return None
+    digits = ''.join(c for c in str(raw) if c.isdigit())
+    return int(digits) if digits else None
+
+
+def lane_split(t):
+    """(lf, lb, conf): carriles por sentido. OSM manda; si falta, inferido.
+
+    Reglas de inferencia (marcadas, nunca dato real): sentido único = 1
+    carril en su sentido (2 en secundaria/terciaria ancha se deja en 1
+    salvo etiqueta); doble sentido = 1+1. `lanes` total sin reparto:
+    mitad y mitad, el impar al sentido de la vía.
+    """
+    oneway = 1 if t.get('oneway') in ('yes','1','true') else (-1 if t.get('oneway') == '-1' else 0)
+    if t.get('junction') == 'roundabout':
+        oneway = 1  # circulación antihoraria impuesta en glorieta
+    lf = to_int(t.get('lanes:forward'))
+    lb = to_int(t.get('lanes:backward'))
+    total = to_int(t.get('lanes'))
+    if lf is not None or lb is not None:
+        lf = lf or 0; lb = lb or 0
+        return lf, lb, 'osm', oneway
+    if total:
+        if oneway == 1:
+            return total, 0, 'osm', oneway
+        if oneway == -1:
+            return 0, total, 'osm', oneway
+        return (total + 1) // 2, total // 2, 'osm', oneway
+    if oneway == 1:
+        return 1, 0, 'inferido', oneway
+    if oneway == -1:
+        return 0, 1, 'inferido', oneway
+    return 1, 1, 'inferido', oneway
+
+
+def extra_tags(t):
+    """Capas que antes se perdían al re-extraer; solo si OSM las trae."""
+    keep = {}
+    for src, dst in [('width','width_m'), ('sidewalk','sidewalk'),
+                     ('sidewalk:both','sidewalk'), ('cycleway','cycleway'),
+                     ('cycleway:both','cycleway'), ('busway','busway'),
+                     ('lanes:bus','lanes_bus'), ('parking:lane:both','parking'),
+                     ('parking:lane:right','parking'), ('surface','surface'),
+                     ('access','access'), ('maxspeed:conditional','maxspeed_cond'),
+                     ('traffic_sign','traffic_sign')]:
+        if src in t and dst not in keep:
+            keep[dst] = to_float(t[src]) if dst == 'width_m' else t[src]
+    return keep
+
+
+def convert(src):
+    d = json.load(open(src))
+    roads, buildings, green, water, signals, signs, restrictions = [], [], [], [], [], [], []
+    nodeways = collections.Counter(); coords = {}
+
+    for e in d['elements']:
+        t = e.get('tags', {})
+        if e['type'] == 'node':
+            kind = t.get('highway')
+            if kind in SIGN_KINDS:
+                x, z = P(e)
+                signs.append({'k': kind, 'x': x, 'z': z})
+                if kind == 'traffic_signals':
+                    signals.append([x, z])
+            elif t.get('public_transport') == 'stop_position' and t.get('bus') == 'yes':
+                x, z = P(e); signs.append({'k': 'bus_stop', 'x': x, 'z': z})
+            elif t.get('traffic_sign'):
+                x, z = P(e)
+                signs.append({'k': 'traffic_sign', 'x': x, 'z': z,
+                              'sign': t['traffic_sign']})
+            continue
+        if e['type'] == 'relation':
+            if t.get('type') == 'restriction':
+                restrictions.append({
+                    'restriction': t.get('restriction') or t.get('restriction:conditional'),
+                    'members': [{'type': m.get('type'), 'ref': m.get('ref'),
+                                 'role': m.get('role')} for m in e.get('members', [])]})
+            # Multipolígonos verde/agua: huella exterior de cada miembro way.
+            for m in e.get('members', []):
+                if m.get('type') != 'way' or 'geometry' not in m:
+                    continue
+                pts = dedup([P(g) for g in m['geometry']])
+                if len(pts) < 3:
+                    continue
+                if t.get('natural') == 'water':
+                    water.append({'pts': simp(pts, 4), 'line': 0})
+                elif t.get('natural') in ('wood','scrub') or t.get('leisure'):
+                    green.append({'pts': simp(pts, 4),
+                                  'k': t.get('leisure') or t.get('natural')})
+            continue
+        if e['type'] != 'way' or 'geometry' not in e:
+            continue
+        pts = dedup([P(g) for g in e['geometry']])
+        if t.get('highway') in DRIVE and len(pts) > 1:
+            ids = e.get('nodes', [])
+            for n in ids:
+                nodeways[n] += 1
+            for nid, g in zip(ids, e['geometry']):
+                coords[nid] = P(g)
+            cls = t['highway']
+            lf, lb, conf, oneway = lane_split(t)
+            lane_w = LANE_W.get(cls.replace('_link', ''), 3.0)
+            if (lf + lb) >= 3 and lane_w < 3.25 and cls.replace('_link','') in ('secondary','tertiary','residential'):
+                lane_w = 3.25
+            w_old = WIDTH.get(cls.replace('_link', ''), 8)
+            # Ensanchar solo donde los carriles no caben (estándar v1.1).
+            w = max(w_old, round((lf + lb) * lane_w + 0.5, 1)) if (lf + lb) * lane_w > w_old else w_old
+            road = {'id': e['id'], 'c': cls, 'n': t.get('name', ''), 'w': w,
+                    'oneway': oneway, 'lanes': to_int(t.get('lanes')),
+                    'maxspeed': maxspeed(t),
+                    'roundabout': 1 if t.get('junction') == 'roundabout' else 0,
+                    'bridge': 1 if t.get('bridge') not in (None, 'no') else 0,
+                    'pts': simp(pts, 2.5), 'lf': lf, 'lb': lb,
+                    'lane_w': lane_w, 'w_old': w_old, 'conf': conf,
+                    'turn': t.get('turn:lanes') or t.get('turn:lanes:forward')}
+            road.update(extra_tags(t))
+            road['_nodes'] = ids
+            roads.append(road)
+        elif 'building' in t and len(pts) > 3:
+            if pts[0] == pts[-1]:
+                pts = pts[:-1]
+            s = simp(pts, 1.5)
+            if len(s) >= 3:
+                pts = s
+            if len(pts) >= 3:
+                h = to_float(t.get('height'))
+                if h is None:
+                    lv = to_float(t.get('building:levels'))
+                    h = lv * 3.1 if lv else 10
+                buildings.append({'pts': pts, 'h': round(max(4, min(h, 45)))})
+        elif t.get('natural') == 'water' or t.get('waterway') in ('river','canal','stream'):
+            if len(pts) > 2:
+                water.append({'pts': simp(pts, 4),
+                              'line': 0 if pts[0] == pts[-1] else 1})
+        elif t.get('natural') in ('wood','scrub') or t.get('leisure') in ('park','pitch','stadium','dog_park'):
+            # Huella completa: antes el verde quedaba como punto duplicado.
+            if len(pts) > 3:
+                if pts[0] == pts[-1]:
+                    pts = pts[:-1]
+                green.append({'pts': simp(pts, 4),
+                              'k': t.get('leisure') or t.get('natural')})
+
+    # Señales pegadas a nodos de vía (stop/ceda/paso dentro de la way):
+    # Overpass las trae como nodos sueltos y ya entraron arriba; se
+    # deduplican por tipo y posición para no duplicar postes.
+    seen = set(); signs_dedup = []
+    for sg in signs:
+        k = (sg['k'], sg['x'], sg['z'])
+        if k not in seen:
+            seen.add(k); signs_dedup.append(sg)
+    signs = signs_dedup
+    signals = sorted({tuple(s) for s in signals})
+    signals = [list(s) for s in signals]
+
+    # Grafo: nodos = extremos y cruces (nodo OSM compartido por >1 vía).
+    junction = {n for n, c in nodeways.items() if c > 1}
+    edges, used = [], set()
+    for r in roads:
+        ids = r.pop('_nodes'); start = 0
+        for i in range(1, len(ids)):
+            if ids[i] in junction or i == len(ids) - 1:
+                seg = ids[start:i+1]
+                if len(seg) > 1 and all(n in coords for n in seg):
+                    pts = [coords[n] for n in seg]
+                    length = sum(math.hypot(pts[j+1][0]-pts[j][0],
+                                            pts[j+1][1]-pts[j][1])
+                                 for j in range(len(pts)-1))
+                    edges.append({'from': seg[0], 'to': seg[-1], 'way': r['id'],
+                                  'name': r['n'], 'class': r['c'],
+                                  'oneway': r['oneway'], 'lanes': r['lanes'],
+                                  'maxspeed': r['maxspeed'],
+                                  'roundabout': r['roundabout'],
+                                  'length_m': round(length),
+                                  'pts': simp(pts, 2.5),
+                                  'lf': r['lf'], 'lb': r['lb'],
+                                  'lane_w': r['lane_w'], 'w': r['w'],
+                                  'conf': r['conf'], 'turn': r['turn']})
+                    used.update((seg[0], seg[-1]))
+                start = i
+    nodes = [{'id': n, 'x': coords[n][0], 'z': coords[n][1]}
+             for n in used if n in coords]
+
+    meta = {'nombre': 'Girona piloto 3 km', 'bbox_lat_lon': BBOX,
+            'origen': [LAT0, LON0],
+            'fuente': '© OpenStreetMap contributors, ODbL 1.0, vía Overpass API',
+            'extraido': d.get('osm3s', {}).get('timestamp_osm_base'),
+            'estandar': {'coche_m': [4.5, 1.8], 'carril_m': '2.8-3.25',
+                         'ensanchado_km': None},
+            'conversor': 'convertir_osm.py v2 (lf/lb/conf/turn/signs/huella verde)'}
+    ensanchado = 0.0
+    for r in roads:
+        if r['w'] > r['w_old']:
+            ensanchado += sum(math.hypot(b[0]-a[0], b[1]-a[1])
+                              for a, b in zip(r['pts'], r['pts'][1:]))
+    meta['estandar']['ensanchado_km'] = round(ensanchado / 1000, 2)
+    out = {'meta': meta, 'roads': roads, 'buildings': buildings,
+           'green': green, 'water': water, 'signals': signals, 'signs': signs}
+    graph = {'meta': meta, 'nodes': nodes, 'edges': edges,
+             'restrictions': restrictions}
+    return out, graph
+
+
+def check(girona_path, grafo_path):
+    """Paridad de esquema: lo que main.js necesita, capa a capa."""
+    g = json.load(open(girona_path)); gr = json.load(open(grafo_path))
+    problems = []
+    for key in ('meta','roads','buildings','green','water','signals','signs'):
+        if key not in g:
+            problems.append(f'girona.json sin {key}')
+    for key in ('meta','nodes','edges'):
+        if key not in gr:
+            problems.append(f'grafo.json sin {key}')
+    if problems:
+        return problems
+    for i, r in enumerate(g['roads']):
+        for f in ('id','c','n','w','oneway','lanes','maxspeed','roundabout',
+                  'bridge','pts','lf','lb','lane_w','w_old','conf','turn'):
+            if f not in r:
+                problems.append(f'roads[{i}] sin {f}'); break
+        if r.get('conf') not in ('osm','inferido'):
+            problems.append(f'roads[{i}] conf inválida'); break
+    kinds = collections.Counter(s['k'] for s in g['signs'])
+    for k in ('crossing','bus_stop','traffic_signals','give_way','stop'):
+        if not kinds.get(k):
+            problems.append(f'signs sin {k}')
+    huella = sum(1 for x in g['green'] if len(x['pts']) >= 3)
+    print({'roads': len(g['roads']), 'buildings': len(g['buildings']),
+           'green': len(g['green']), 'green_con_huella': huella,
+           'water': len(g['water']), 'signals': len(g['signals']),
+           'signs': dict(kinds),
+           'conf': dict(collections.Counter(r['conf'] for r in g['roads'])),
+           'turn': sum(1 for r in g['roads'] if r.get('turn')),
+           'nodes': len(gr['nodes']), 'edges': len(gr['edges']),
+           'restrictions': len(gr.get('restrictions', []))})
+    return problems
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('src', nargs='?', help='extracto Overpass JSON')
+    ap.add_argument('--out-dir', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data'))
+    ap.add_argument('--query', action='store_true', help='imprime la consulta Overpass y sale')
+    ap.add_argument('--check', nargs=2, metavar=('GIRONA', 'GRAFO'),
+                    help='verifica paridad de esquema y sale')
+    a = ap.parse_args()
+    if a.query:
+        print(QUERY); return
+    if a.check:
+        problems = check(a.check[0], a.check[1])
+        if problems:
+            print('PROBLEMAS:', problems); sys.exit(1)
+        print('OK: esquema completo, ninguna capa perdida'); return
+    if not a.src:
+        ap.error('falta el extracto OSM (o usa --query / --check)')
+    out, graph = convert(a.src)
+    os.makedirs(a.out_dir, exist_ok=True)
+    json.dump(out, open(os.path.join(a.out_dir, 'girona.json'), 'w'),
+              ensure_ascii=False, separators=(',', ':'))
+    json.dump(graph, open(os.path.join(a.out_dir, 'grafo.json'), 'w'),
+              ensure_ascii=False, separators=(',', ':'))
+    print({k: len(v) for k, v in out.items() if isinstance(v, list)},
+          'nodes', len(graph['nodes']), 'edges', len(graph['edges']),
+          'restrictions', len(graph['restrictions']))
+    problems = check(os.path.join(a.out_dir, 'girona.json'),
+                     os.path.join(a.out_dir, 'grafo.json'))
+    if problems:
+        print('PROBLEMAS:', problems); sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()

@@ -573,6 +573,32 @@ async function init(){
    const q=[[a[0]+nx*(off-half),a[1]+nz*(off-half)],[a[0]+nx*(off+half),a[1]+nz*(off+half)],[b[0]+nx*(off+half),b[1]+nz*(off+half)],[b[0]+nx*(off-half),b[1]+nz*(off-half)]]
     .map(pt=>[pt[0]*S,groundY(pt[0],pt[1])+y+deckLiftAt(pt[0],pt[1]),pt[1]*S]);
    tri(pos,q[0],q[1],q[2]);tri(pos,q[0],q[2],q[3]);for(let k=0;k<6;k++)col.push(c.r,c.g,c.b);};
+  // Flechas de carril, triángulo de ceda y STOP en el suelo (v3.3):
+  // señalización que puntúa, en la misma malla fusionada de pintura.
+  const sigCounts={arrows:0,turnArrows:0,yieldGround:0,stopGround:0};
+  window.__citiSignaling=sigCounts;
+  const poly=(pts,c,y)=>{const q=pts.map(pt=>[pt[0]*S,groundY(pt[0],pt[1])+y+deckLiftAt(pt[0],pt[1]),pt[1]*S]);
+   for(let i=1;i<q.length-1;i++){tri(pos,q[0],q[i],q[i+1]);for(let k=0;k<3;k++)col.push(c.r,c.g,c.b);}};
+  const bar=(a,b,half,c,y)=>{const dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L,nz=dx/L;
+   poly([[a[0]+nx*half,a[1]+nz*half],[a[0]-nx*half,a[1]-nz*half],[b[0]-nx*half,b[1]-nz*half],[b[0]+nx*half,b[1]+nz*half]],c,y);};
+  const arrow=(cx,cz,ux,uz,kind,y)=>{
+   const nx=-uz,nz=ux,side=kind==='left'?1:(kind==='right'?-1:0);
+   // izquierda del conductor = normal (uz,-ux) = -(nx,nz)
+   bar([cx-ux*2.3,cz-uz*2.3],[cx+ux*.5,cz+uz*.5],.17,white,y);
+   if(!side){poly([[cx+ux*2.4,cz+uz*2.4],[cx+ux*.3+nx*.8,cz+uz*.3+nz*.8],[cx+ux*.3-nx*.8,cz+uz*.3-nz*.8]],white,y);}
+   else{const hx=ux*.55-nx*side*.85,hz=uz*.55-nz*side*.85,hl=Math.hypot(hx,hz),dx=hx/hl,dz=hz/hl;
+    bar([cx+ux*.2,cz+uz*.2],[cx+ux*.2+dx*1.5,cz+uz*.2+dz*1.5],.17,white,y);
+    const tx=cx+ux*.2+dx*2.6,tz=cz+uz*.2+dz*2.6,px=-dz,pz=dx;
+    poly([[tx,tz],[cx+ux*.2+dx*1.3+px*.75,cz+uz*.2+dz*1.3+pz*.75],[cx+ux*.2+dx*1.3-px*.75,cz+uz*.2+dz*1.3-pz*.75]],white,y);}
+   sigCounts.arrows++;};
+  const LET={S:[[1,1],[0,1],[0,.55],[1,.55],[1,0],[0,0]],T:[[0,1],[1,1],[.5,1],[.5,0]],
+   O:[[0,0],[0,1],[1,1],[1,0],[0,0]],P:[[0,0],[0,1],[1,1],[1,.5],[0,.5]]};
+  const stopWord=(cx,cz,ux,uz,y)=>{const nx=-uz,nz=ux,word='STOP',lw=.95,gap=.35,tot=word.length*lw+(word.length-1)*gap;
+   [...word].forEach((ch,li)=>{const pts=LET[ch],off0=-tot/2+li*(lw+gap);
+    for(let i=0;i<pts.length-1;i++){const A=pts[i],B=pts[i+1];
+     const pa=[cx+nx*(off0+A[0]*lw)+ux*(A[1]*2.6-1.3),cz+nz*(off0+A[0]*lw)+uz*(A[1]*2.6-1.3)];
+     const pb=[cx+nx*(off0+B[0]*lw)+ux*(B[1]*2.6-1.3),cz+nz*(off0+B[0]*lw)+uz*(B[1]*2.6-1.3)];
+     bar(pa,pb,.11,white,y);}});};
   // nodos compartidos -> recorte según ancho de la vía transversal
   const nodeRoads=new Map();
   data.roads.forEach((r,ri)=>{for(const pt of r.pts){const k=pt[0]+','+pt[1];
@@ -602,7 +628,60 @@ async function init(){
      for(let d=Math.floor(startD/6)*6;d<endD;d+=6){
       const s0=Math.max(startD,d),s1=Math.min(endD,d+3);if(s1-s0<.4)continue;
       quad(P(s0-cum[i]),P(s1-cum[i]),off,center?.09:.08,white,y);}}
+    // Flechas por carril y sentido cada ~55 m (no en glorieta/convivencia)
+    if(!r.roundabout&&r.c!=='living_street'){
+     const startD=cum[i]+d0,endD=cum[i]+d1;
+     for(let d=Math.ceil((startD+18)/55)*55;d<endD-8;d+=55){
+      const c=P(d-cum[i]);
+      for(let k=0;k<total;k++){const off=-carW/2+(k+.5)*laneW,nx=-uz,nz=ux;
+       const fwd=k>=r.lb;
+       arrow(c[0]+nx*off,c[1]+nz*off,fwd?ux:-ux,fwd?uz:-uz,'through',y+.0001);}}
+     // Flechas de giro OSM (turn:lanes) al final de la vía, por carril
+     if(r.turn&&i===r.pts.length-2&&r.lf){
+      const lanesTurn=String(r.turn).split('|'),c=P(Math.max(d0,d1-9));
+      lanesTurn.slice(0,r.lf).forEach((tv,k)=>{
+       const kind=tv.includes('left')?'left':(tv.includes('right')?'right':'through');
+       const off=-carW/2+(r.lb+k+.5)*laneW,nx=-uz,nz=ux;
+       arrow(c[0]+nx*off,c[1]+nz*off,ux,uz,kind,y+.0002);sigCounts.turnArrows++;});}
+    }
    }});
+  // Ceda/stop pintados en el suelo en los 18+6 puntos OSM: triángulo y
+  // línea discontinua (ceda) o línea de detención + STOP (stop), solo
+  // sobre los carriles del acceso, antes del cruce.
+  for(const sg of (data.signs||[]).filter(x=>['stop','give_way'].includes(x.k))){
+   let best=null,bd=1e9;
+   for(const r of data.roads)for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1],
+    dx=b[0]-a[0],dz=b[1]-a[1],L2=dx*dx+dz*dz||1;
+    let t=((sg.x-a[0])*dx+(sg.z-a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));
+    const d=Math.hypot(sg.x-(a[0]+dx*t),sg.z-(a[1]+dz*t));
+    if(d<bd){bd=d;best={a,b,r,t};}}
+   if(!best||bd>25)continue;
+   const r=best.r,dx=best.b[0]-best.a[0],dz=best.b[1]-best.a[1],L=Math.hypot(dx,dz)||1;
+   let ux=dx/L,uz=dz/L;
+   // Sentido de aproximación: oneway manda; si no, hacia el extremo
+   // cercano (el nodo OSM suele estar en el cruce al que se cede).
+   let fwd=r.oneway===1?true:(r.oneway===-1?false:best.t>=.5);
+   if(fwd&&!r.lf)fwd=false;if(!fwd&&!r.lb)fwd=true; // acceso legal siempre
+   if(!fwd){ux=-ux;uz=-uz;}
+   const total=(r.lf||0)+(r.lb||0),laneW=Math.max(r.lane_w||3,3),
+    carW=Math.min(r.w,total*laneW),nx=-uz,nz=ux;
+   const offC=fwd?(carW/2-(r.lf*laneW)/2):(-carW/2+(r.lb*laneW)/2),
+    halfW=((fwd?r.lf:r.lb)*laneW)/2-.15;
+   if(halfW<.6)continue;
+   const cx=sg.x-ux*3.2,cz=sg.z-uz*3.2,y=.0036;
+   if(sg.k==='stop'){
+    quad([cx-ux*.28,cz-uz*.28],[cx+ux*.28,cz+uz*.28],offC,halfW,white,y);
+    stopWord(cx-ux*4.6+nx*offC,cz-uz*4.6+nz*offC,ux,uz,y);
+    sigCounts.stopGround++;
+   }else{
+    for(let o=-halfW;o<halfW;o+=.9)
+     quad([cx-ux*.22,cz-uz*.22],[cx+ux*.22,cz+uz*.22],offC+o+.3,.3,white,y);
+    const apex=[cx-ux*3.4+nx*offC,cz-uz*3.4+nz*offC],
+     b1=[cx-ux*1.2+nx*(offC-1.15),cz-uz*1.2+nz*(offC-1.15)],
+     b2=[cx-ux*1.2+nx*(offC+1.15),cz-uz*1.2+nz*(offC+1.15)];
+    bar(apex,b1,.14,white,y);bar(apex,b2,.14,white,y);bar(b1,b2,.14,white,y);
+    sigCounts.yieldGround++;
+   }}
   // Cebras en pasos OSM: franjas dentro de la calzada, no sobre vías de servicio
   for(const sg of (data.signs||[]).filter(x=>x.k==='crossing')){
    let best=null,bd=1e9;for(const r of data.roads)for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1],dx=b[0]-a[0],dz=b[1]-a[1],L2=dx*dx+dz*dz||1;let t=((sg.x-a[0])*dx+(sg.z-a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));const d=Math.hypot(sg.x-(a[0]+dx*t),sg.z-(a[1]+dz*t));if(d<bd){bd=d;best={a,b,r};}}
@@ -612,27 +691,134 @@ async function init(){
    for(let off=-carW/2+.65;off<carW/2-.35;off+=1.3)
     quad([sg.x-ux*1.35,sg.z-uz*1.35],[sg.x+ux*1.35,sg.z+uz*1.35],off,.30,white,.0034);}
   layers.senalizacion.add(new THREE.Mesh(merged(pos,col),new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3})));}
- // Vertical básica: postes y discos stop/ceda a escala real
- {const signs=(data.signs||[]).filter(x=>['stop','give_way'].includes(x.k));
-  const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0006,.0006,.028,5),new THREE.MeshLambertMaterial({color:0x777777}),Math.max(1,signs.length));
-  const disc=new THREE.InstancedMesh(new THREE.CylinderGeometry(.003,.003,.0004,8),new THREE.MeshBasicMaterial({color:0xd92323}),Math.max(1,signs.length));
-  const m=new THREE.Matrix4(),q=new THREE.Quaternion();q.setFromEuler(new THREE.Euler(Math.PI/2,0,0));
-  signs.forEach((sg,i)=>{
-   // Poste fuera de la calzada: si el punto OSM cae dentro, se lleva al
-   // borde derecho de su calle (acera), como los semáforos.
-   let bx=sg.x,bz=sg.z,best=null,bd=1e9;
+ // Vertical reglamentaria básica a escala real (v3.3):
+ // - STOP octogonal y ceda triangular invertido en puntos OSM (18+6),
+ //   orientados al conductor que se aproxima, poste en acera derecha.
+ // - Límite de velocidad derivado (inferido) donde cambia el maxspeed
+ //   entre tramos conectados: disco blanco, anillo rojo y número.
+ // - Sentido prohibido derivado (inferido) en la salida de vías de
+ //   sentido único que desembocan en cruce: disco rojo con banda.
+ // Todo instanciado: 1 draw call por tipo de señal.
+ {const nearestRoad=(x,z)=>{let best=null,bd=1e9;
    for(const r of data.roads)for(let k=0;k<r.pts.length-1;k++){const a=r.pts[k],b=r.pts[k+1];
     const dx=b[0]-a[0],dz=b[1]-a[1],L2=dx*dx+dz*dz||1;
-    let t=((sg.x-a[0])*dx+(sg.z-a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));
-    const qx=a[0]+dx*t,qz=a[1]+dz*t,d=Math.hypot(sg.x-qx,sg.z-qz);
-    if(d<bd){bd=d;best={r,qx,qz,ux:dx/Math.sqrt(L2),uz:dz/Math.sqrt(L2)};}}
-   if(best&&bd<best.r.w/2+.4){const nx=-best.uz,nz=best.ux;
-    const side=((sg.x-best.qx)*nx+(sg.z-best.qz)*nz)>=0?1:-1,lat=best.r.w/2+.65;
-    bx=best.qx+nx*side*lat;bz=best.qz+nz*side*lat;}
-   const y=groundY(bx,bz)+deckLiftAt(bx,bz);
-   m.compose(new THREE.Vector3(bx*S,y+.014,bz*S),new THREE.Quaternion(),new THREE.Vector3(1,1,1));pole.setMatrixAt(i,m);
-   m.compose(new THREE.Vector3(bx*S,y+.026,bz*S),q,new THREE.Vector3(1,1,1));disc.setMatrixAt(i,m);});
-  layers.vertical.add(pole,disc);}
+    let t=((x-a[0])*dx+(z-a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));
+    const qx=a[0]+dx*t,qz=a[1]+dz*t,d=Math.hypot(x-qx,z-qz);
+    if(d<bd){bd=d;best={r,qx,qz,t,ux:dx/Math.sqrt(L2),uz:dz/Math.sqrt(L2)};}}
+   return {best,bd};};
+  const approachDir=(best)=>{const r=best.r;
+   let fwd=r.oneway===1?true:(r.oneway===-1?false:best.t>=.5);
+   if(fwd&&!r.lf)fwd=false;if(!fwd&&!r.lb)fwd=true;
+   return fwd?[best.ux,best.uz]:[-best.ux,-best.uz];};
+  const poleSide=(x,z,best,dir)=>{ // acera derecha del que se aproxima
+   const nx=-dir[1],nz=dir[0],lat=best.r.w/2+.65;
+   return [best.qx+nx*lat,best.qz+nz*lat];};
+  const items={stop:[],give_way:[],speed:[],noentry:[]};
+  for(const sg of (data.signs||[]).filter(x=>['stop','give_way'].includes(x.k))){
+   const {best,bd}=nearestRoad(sg.x,sg.z);if(!best||bd>25)continue;
+   const dir=approachDir(best),[bx,bz]=poleSide(sg.x,sg.z,best,dir);
+   items[sg.k].push({x:bx,z:bz,fx:-dir[0],fz:-dir[1],back:1});}
+  // Extremos compartidos -> cambios de límite y salidas de sentido único
+  const ends=new Map();
+  data.roads.forEach((r,ri)=>{if(r.pts.length<2)return;
+   [[r.pts[0],0],[r.pts[r.pts.length-1],1]].forEach(([pt,end])=>{
+    const k=pt[0]+','+pt[1];if(!ends.has(k))ends.set(k,[]);
+    ends.get(k).push({ri,end,pt});});});
+  const seenSpeed=[],seenNo=[];
+  const far=(list,x,z,d)=>list.every(q=>Math.hypot(q[0]-x,q[1]-z)>=d);
+  for(const es of ends.values()){
+   if(es.length<2)continue;
+   for(const {ri,end,pt} of es){const r=data.roads[ri];
+    const a=r.pts[end===0?0:r.pts.length-2],b=r.pts[end===0?1:r.pts.length-1];
+    const dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1,ux=dx/L,uz=dz/L;
+    // Límite al entrar en un tramo con maxspeed distinto del vecino
+    if(r.maxspeed&&((end===0&&r.lf)||(end===1&&r.lb))&&
+       es.some(o=>o.ri!==ri&&data.roads[o.ri].maxspeed&&data.roads[o.ri].maxspeed!==r.maxspeed)){
+     const dir=end===0?[ux,uz]:[-ux,-uz];
+     const px=pt[0]+dir[0]*6-dir[1]*(r.w/2+.65),pz=pt[1]+dir[1]*6+dir[0]*(r.w/2+.65);
+     if(far(seenSpeed,px,pz,28)){seenSpeed.push([px,pz]);
+      items.speed.push({x:px,z:pz,fx:-dir[0],fz:-dir[1],v:r.maxspeed,back:-1});}}
+    // Sentido prohibido en la salida de sentido único hacia un cruce
+    if(r.oneway&&!r.roundabout&&r.c!=='service'&&es.length>=3&&
+       ((r.oneway===1&&end===1)||(r.oneway===-1&&end===0))){
+     const dir=r.oneway===1?[ux,uz]:[-ux,-uz]; // marcha legal saliendo
+     const px=pt[0]+dir[1]*(r.w/2+.65),pz=pt[1]-dir[0]*(r.w/2+.65); // derecha del que entraría mal
+     if(far(seenNo,px,pz,30)){seenNo.push([px,pz]);
+      items.noentry.push({x:px,z:pz,fx:dir[0],fz:dir[1],back:-1});}}
+   }}
+  // Despeje: ningún poste derivado dentro de la envolvente de ninguna
+  // calzada (esquina de cruce / calzada paralela). Se retrocede por la
+  // acera y se abre lateral hasta quedar fuera; rejilla espacial 50 m.
+  {const grid=new Map();
+   for(const r of data.roads)for(let k=0;k<r.pts.length-1;k++){
+    const a=r.pts[k],b=r.pts[k+1],sg={a,b,h:r.w/2},
+     steps=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/40));
+    for(let q=0;q<=steps;q++){const x=a[0]+(b[0]-a[0])*q/steps,z=a[1]+(b[1]-a[1])*q/steps,
+     key=Math.floor(x/50)+','+Math.floor(z/50);
+     if(!grid.has(key))grid.set(key,[]);grid.get(key).push(sg);}}
+   const clearAt=(x,z)=>{const gx=Math.floor(x/50),gz=Math.floor(z/50);
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
+     for(const sg of (grid.get((gx+i)+','+(gz+j))||[])){
+      const dx=sg.b[0]-sg.a[0],dz=sg.b[1]-sg.a[1],L2=dx*dx+dz*dz||1;
+      let t=((x-sg.a[0])*dx+(z-sg.a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));
+      if(Math.hypot(x-(sg.a[0]+dx*t),z-(sg.a[1]+dz*t))<sg.h+.25)return false;}
+    return true;};
+   for(const list of Object.values(items))for(const it of list){
+    if(clearAt(it.x,it.z))continue;
+    const bx=it.fx*(it.back||-1),bz=it.fz*(it.back||-1),rx=it.fz,rz=-it.fx;
+    let done=false;
+    for(let back=2;back<=12&&!done;back+=2)
+     for(let lat=0;lat<=5;lat+=1){
+      const x=it.x+bx*back+rx*lat,z=it.z+bz*back+rz*lat;
+      if(clearAt(x,z)){it.x=x;it.z=z;done=true;break;}}
+    it.cleared=done;}}
+  if(window.__citiSignaling)Object.assign(window.__citiSignaling,
+   {stopSigns:items.stop.length,yieldSigns:items.give_way.length,
+    speedSigns:items.speed.length,noEntrySigns:items.noentry.length});
+  const all=[...items.stop,...items.give_way,...items.speed,...items.noentry];
+  const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0006,.0006,.028,5),
+   new THREE.MeshLambertMaterial({color:0x777777}),Math.max(1,all.length));
+  const m=new THREE.Matrix4(),one=new THREE.Vector3(1,1,1);
+  all.forEach((it,i)=>{const y=groundY(it.x,it.z)+deckLiftAt(it.x,it.z);
+   m.compose(new THREE.Vector3(it.x*S,y+.014,it.z*S),new THREE.Quaternion(),one);
+   pole.setMatrixAt(i,m);});
+  layers.vertical.add(pole);
+  const shapeGeo=(pts)=>{const sh=new THREE.Shape();
+   pts.forEach((q,i)=>i?sh.lineTo(q[0]*S,q[1]*S):sh.moveTo(q[0]*S,q[1]*S));
+   return new THREE.ShapeGeometry(sh);};
+  const oct=[];for(let i=0;i<8;i++){const a=Math.PI/8+i*Math.PI/4;
+   oct.push([Math.cos(a)*.32,Math.sin(a)*.32]);}
+  const place=(mesh,list,h=.026,fwd=.02)=>{list.forEach((it,i)=>{
+   const y=groundY(it.x,it.z)+deckLiftAt(it.x,it.z);
+   const yaw=Math.atan2(it.fx,it.fz);
+   const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,yaw,0));
+   m.compose(new THREE.Vector3((it.x+it.fx*fwd)*S,y+h,(it.z+it.fz*fwd)*S),q,one);mesh.setMatrixAt(i,m);});
+   mesh.instanceMatrix.needsUpdate=true;layers.vertical.add(mesh);};
+  const basic=(geo,color,n)=>new THREE.InstancedMesh(geo,
+   new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide}),Math.max(1,n));
+  place(basic(shapeGeo(oct),0xd92323,items.stop.length),items.stop);
+  place(basic(shapeGeo(oct.map(q=>[q[0]*.82,q[1]*.82])),0xffffff,items.stop.length),items.stop,.026,.05);
+  const tri=[[-.36,.30],[.36,.30],[0,-.34]];
+  place(basic(shapeGeo(tri),0xd92323,items.give_way.length),items.give_way);
+  place(basic(shapeGeo(tri.map(q=>[q[0]*.68,q[1]*.68+.05])),0xffffff,items.give_way.length),items.give_way,.026,.05);
+  const discGeo=new THREE.CircleGeometry(.0032,20);
+  place(basic(discGeo,0xd92323,items.noentry.length),items.noentry);
+  place(basic(new THREE.PlaneGeometry(.0048,.0013),0xffffff,items.noentry.length),items.noentry,.026,.05);
+  // Límite: disco blanco + anillo rojo + número (textura por valor)
+  place(basic(discGeo,0xffffff,items.speed.length),items.speed);
+  place(basic(new THREE.RingGeometry(.0025,.0032,20),0xd92323,items.speed.length),items.speed,.026,.05);
+  const bySpeed=new Map();
+  items.speed.forEach(it=>{if(!bySpeed.has(it.v))bySpeed.set(it.v,[]);
+   bySpeed.get(it.v).push(it);});
+  for(const [v,list] of bySpeed){
+   const cv=document.createElement('canvas');cv.width=cv.height=96;
+   const cx=cv.getContext('2d');cx.fillStyle='#111';cx.font='bold 52px system-ui';
+   cx.textAlign='center';cx.textBaseline='middle';cx.fillText(String(v),48,50);
+   const tex=new THREE.CanvasTexture(cv);
+   const mesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(.0042,.0042),
+    new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide}),
+    Math.max(1,list.length));
+   place(mesh,list,.026,.08);}}
  // ===== Sistema semafórico de circulación =====
  // 128 puntos OSM -> cruces por proximidad (enlace simple 40 m). Cada semáforo
  // se asocia a su acceso (calle más cercana, sentido hacia el centro del cruce),
@@ -820,7 +1006,7 @@ async function init(){
   layers.semaforos.add(pole,head,lamp,stopMesh,pedPole,pedHead,pedLamp);
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m por sentido · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m por sentido · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas/ceda/stop en suelo y vertical reglamentaria (límites y sentido prohibido derivados, marcados inferido)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
