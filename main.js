@@ -143,6 +143,16 @@ function flatPolySubdiv(pts,yOff,color,pos,col,maxEdge=18){
 async function init(){
  const [data,rel]=await Promise.all(['data/girona.json','data/relieve.json'].map(u=>fetch(u).then(r=>r.json())));
  relief={grid:rel.meta.grid,elev_m:rel.elev_m};
+ // Ensanche mínimo cómodo (v3.4): 72 tramos de avenida (5,42 km) tenían
+ // carriles de 3,25 m pintados sobre calzada de 3,0 m/carril; el carril
+ // exterior quedaba en 2,0-2,25 m y el coche de 1,8 m iba justísimo
+ // (captura Samuel). Se ensancha SOLO esos a 3,25 m reales por carril;
+ // aceras, superficie de ruedas y pintura heredan el nuevo ancho.
+ window.__citiWidened={roads:0,km:0};
+ for(const r of data.roads){const tot=(r.lf||0)+(r.lb||0);
+  if(tot&&r.c!=='service'&&(r.lane_w||0)>=3.25&&r.w<tot*3.25){
+   let L=0;for(let i=1;i<r.pts.length;i++)L+=Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]);
+   r.w=tot*3.25;window.__citiWidened.roads++;window.__citiWidened.km+=L/1000;}}
  // ===== Red vial planarizada (sin solapes) =====
  // La simplificación OSM dejó ~400 cruces sin nodo compartido: las cintas se
  // cruzaban unas sobre otras. Se parte cada segmento en sus intersecciones
@@ -575,7 +585,7 @@ async function init(){
    tri(pos,q[0],q[1],q[2]);tri(pos,q[0],q[2],q[3]);for(let k=0;k<6;k++)col.push(c.r,c.g,c.b);};
   // Flechas de carril, triángulo de ceda y STOP en el suelo (v3.3):
   // señalización que puntúa, en la misma malla fusionada de pintura.
-  const sigCounts={arrows:0,turnArrows:0,yieldGround:0,stopGround:0};
+  const sigCounts={arrows:0,turnArrows:0,roundaboutArrows:0,roundaboutEntryArrows:0,yieldGround:0,stopGround:0};
   window.__citiSignaling=sigCounts;
   const poly=(pts,c,y)=>{const q=pts.map(pt=>[pt[0]*S,groundY(pt[0],pt[1])+y+deckLiftAt(pt[0],pt[1]),pt[1]*S]);
    for(let i=1;i<q.length-1;i++){tri(pos,q[0],q[i],q[i+1]);for(let k=0;k<3;k++)col.push(c.r,c.g,c.b);}};
@@ -613,7 +623,7 @@ async function init(){
    return Math.min(t,35);};
   data.roads.forEach((r,ri)=>{const total=(r.lf||0)+(r.lb||0);
    if(!total||r.c==='service')return;
-   const laneW=Math.max(r.lane_w||3,3),carW=Math.min(r.w,total*laneW),y=.0032; // carril mínimo 3 m: el coche de 1,8 m cabe con margen
+   const laneW=Math.min(Math.max(r.lane_w||3,3),r.w/total),carW=total*laneW,y=.0032; // carril pintado = carril físico, sin carril exterior recortado
    const cum=[0];for(let i=1;i<r.pts.length;i++)cum.push(cum[i-1]+Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]));
    for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1],L=cum[i+1]-cum[i];if(L<2)continue;
     const ux=(B[0]-A[0])/L,uz=(B[1]-A[1])/L;
@@ -645,6 +655,53 @@ async function init(){
        arrow(c[0]+nx*off,c[1]+nz*off,ux,uz,kind,y+.0002);sigCounts.turnArrows++;});}
     }
    }});
+
+  // Flechas de sentido en TODAS las rotondas (v3.4): anillo antihorario
+  // (España; z sur+, tangente antihoraria=(rz,-rx) desde el centro) y
+  // flechas de entrada en los carriles que llegan a cada acceso. Antes
+  // la glorieta se excluía de las flechas y no se leía cómo circular.
+  {const rbIdx=data.roads.map((r,i)=>r.roundabout?i:-1).filter(i=>i>=0);
+   const parent=new Map(rbIdx.map(i=>[i,i]));
+   const find=x=>parent.get(x)===x?x:(parent.set(x,find(parent.get(x))),parent.get(x));
+   const nodeOwner=new Map();
+   for(const ri of rbIdx)for(const pt of data.roads[ri].pts){const k=pt[0]+','+pt[1];
+    if(nodeOwner.has(k)){const a=find(ri),b=find(nodeOwner.get(k));if(a!==b)parent.set(a,b);}
+    else nodeOwner.set(k,ri);}
+   const centers=new Map();
+   for(const ri of rbIdx){const root=find(ri);if(!centers.has(root))centers.set(root,{x:0,z:0,w:0});
+    const c=centers.get(root),pts=data.roads[ri].pts;
+    for(let i=0;i<pts.length-1;i++){const L=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]);
+     c.x+=(pts[i][0]+pts[i+1][0])/2*L;c.z+=(pts[i][1]+pts[i+1][1])/2*L;c.w+=L;}}
+   for(const c of centers.values()){c.x/=c.w||1;c.z/=c.w||1;}
+   const rbNodes=new Set(nodeOwner.keys());
+   for(const ri of rbIdx){const r=data.roads[ri],c=centers.get(find(ri));
+    for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1],
+     L=Math.hypot(B[0]-A[0],B[1]-A[1]);if(L<4)continue;
+     const n=Math.max(1,Math.round(L/18));
+     for(let k=0;k<n;k++){const t=(k+.5)/n,mx=A[0]+(B[0]-A[0])*t,mz=A[1]+(B[1]-A[1])*t;
+      let rx=mx-c.x,rz=mz-c.z;const rl=Math.hypot(rx,rz)||1;rx/=rl;rz/=rl;
+      const tx=rz,tz=-rx,offs=r.w>=9?[-2.6,2.6]:[0];
+      for(const off of offs){arrow(mx+rx*off,mz+rz*off,tx,tz,'through',.0037);
+       sigCounts.roundaboutArrows++;}}}}
+   // Entradas: segmento cuyo extremo toca el anillo; flecha en cada
+   // carril de llegada, ~13 m antes del acceso, apuntando a la rotonda.
+   data.roads.forEach(r=>{if(r.roundabout||r.c==='service')return;
+    const total=(r.lf||0)+(r.lb||0);if(!total)return;
+    const laneW=Math.min(Math.max(r.lane_w||3,3),r.w/total),carW=total*laneW;
+    for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1],
+     L=Math.hypot(B[0]-A[0],B[1]-A[1]);if(L<7)continue;
+     const ux=(B[0]-A[0])/L,uz=(B[1]-A[1])/L,nx=-uz,nz=ux;
+     for(const endB of[true,false]){
+      const node=endB?B:A,other=endB?A:B;
+      if(!rbNodes.has(node[0]+','+node[1]))continue;
+      if(rbNodes.has(other[0]+','+other[1]))continue;
+      const back=Math.min(13,Math.max(6,L-3));
+      const cx=node[0]-(endB?ux:-ux)*back,cz=node[1]-(endB?uz:-uz)*back;
+      const lanes=endB?Array.from({length:r.lf||0},(_,k)=>(r.lb||0)+k)
+                      :Array.from({length:r.lb||0},(_,k)=>k);
+      for(const k of lanes){const off=-carW/2+(k+.5)*laneW;
+       arrow(cx+nx*off,cz+nz*off,endB?ux:-ux,endB?uz:-uz,'through',.0037);
+       sigCounts.roundaboutEntryArrows++;}}}});}
   // Ceda/stop pintados en el suelo en los 18+6 puntos OSM: triángulo y
   // línea discontinua (ceda) o línea de detención + STOP (stop), solo
   // sobre los carriles del acceso, antes del cruce.
@@ -663,8 +720,8 @@ async function init(){
    let fwd=r.oneway===1?true:(r.oneway===-1?false:best.t>=.5);
    if(fwd&&!r.lf)fwd=false;if(!fwd&&!r.lb)fwd=true; // acceso legal siempre
    if(!fwd){ux=-ux;uz=-uz;}
-   const total=(r.lf||0)+(r.lb||0),laneW=Math.max(r.lane_w||3,3),
-    carW=Math.min(r.w,total*laneW),nx=-uz,nz=ux;
+   const total=(r.lf||0)+(r.lb||0),laneW=Math.min(Math.max(r.lane_w||3,3),r.w/total),
+    carW=total*laneW,nx=-uz,nz=ux;
    const offC=fwd?(carW/2-(r.lf*laneW)/2):(-carW/2+(r.lb*laneW)/2),
     halfW=((fwd?r.lf:r.lb)*laneW)/2-.15;
    if(halfW<.6)continue;
@@ -889,8 +946,8 @@ async function init(){
    if((cl.cx-p[0])*hx+(cl.cz-p[1])*hz<0){hx=-hx;hz=-hz;} // sentido hacia el cruce
    const fwd=(hx*best.ux+hz*best.uz)>0;
    const lanes=Math.max(1,fwd?(best.r.lf||1):(best.r.lb||1));
-   const total=(best.r.lf||0)+(best.r.lb||0),laneW=Math.max(best.r.lane_w||3,3);
-   const carW=total?Math.min(best.r.w,total*laneW):best.r.w;
+   const total=(best.r.lf||0)+(best.r.lb||0),laneW=total?Math.min(Math.max(best.r.lane_w||3,3),best.r.w/total):3;
+   const carW=total?total*laneW:best.r.w;
    // banda de carriles del acceso (coords. normal n=(-uz,ux), derecha del eje)
    const centerOff=-carW/2+(best.r.lb||0)*laneW;
    let band=fwd?[centerOff,carW/2]:[-carW/2,centerOff];
@@ -1006,7 +1063,7 @@ async function init(){
   layers.semaforos.add(pole,head,lamp,stopMesh,pedPole,pedHead,pedLamp);
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m por sentido · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas/ceda/stop en suelo y vertical reglamentaria (límites y sentido prohibido derivados, marcados inferido)`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m (avenidas 3,25 m ensanchadas) · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles y rotondas antihorarias, ceda/stop en suelo y vertical reglamentaria (límites y sentido prohibido derivados, marcados inferido)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
