@@ -153,6 +153,54 @@ async function init(){
   if(tot&&r.c!=='service'&&(r.lane_w||0)>=3.25&&r.w<tot*3.25){
    let L=0;for(let i=1;i<r.pts.length;i++)L+=Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]);
    r.w=tot*3.25;window.__citiWidened.roads++;window.__citiWidened.km+=L/1000;}}
+ // Rotondas (v3.5): carriles circulatorios cómodos y legibles. El dato
+ // OSM trae el anillo como 1+1 o 1+0 aunque la circulación es de sentido
+ // único antihorario; se agrupa cada glorieta, se mide su diámetro y se
+ // fijan 2 carriles donde cabe (diámetro >=21 m) o 1 carril ancho en
+ // minirrotondas. Se ensancha solo el anillo estrecho (a 8,6 m en
+ // 2 carriles / 7,6 m en 1) y los accesos que tocan el anillo con
+ // carril físico <3,25 m. Pintura, flechas, aceras (con su guarda
+ // anti-invasión), superficie de ruedas y recorte de edificios heredan
+ // estos anchos, así nada queda invadiendo la calzada nueva.
+ window.__citiRoundabouts={groups:0,twoLane:0,oneLane:0,degenerate:0,widenedRoads:0,accessWidened:0,minLane:99};
+ {const rbIdx=data.roads.map((r,i)=>r.roundabout?i:-1).filter(i=>i>=0);
+  const parent=new Map(rbIdx.map(i=>[i,i]));
+  const find=x=>parent.get(x)===x?x:(parent.set(x,find(parent.get(x))),parent.get(x));
+  const nodeOwner=new Map();
+  for(const ri of rbIdx)for(const pt of data.roads[ri].pts){const k=pt[0]+','+pt[1];
+   if(nodeOwner.has(k)){const a=find(ri),b=find(nodeOwner.get(k));if(a!==b)parent.set(a,b);}
+   else nodeOwner.set(k,ri);}
+  const groups=new Map();
+  for(const ri of rbIdx){const root=find(ri);if(!groups.has(root))groups.set(root,[]);groups.get(root).push(ri);}
+  for(const idx of groups.values()){
+   let cx=0,cz=0,wsum=0,Ltot=0;
+   for(const ri of idx){const pts=data.roads[ri].pts;
+    for(let i=0;i<pts.length-1;i++){const L=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]);
+     cx+=(pts[i][0]+pts[i+1][0])/2*L;cz+=(pts[i][1]+pts[i+1][1])/2*L;wsum+=L;Ltot+=L;}}
+   if(Ltot<5){window.__citiRoundabouts.degenerate+=idx.length;
+    for(const ri of idx){data.roads[ri].rbLanes=0;data.roads[ri].rbPaintW=0;}continue;}
+   cx/=wsum;cz/=wsum;let rsum=0;
+   for(const ri of idx){const pts=data.roads[ri].pts;
+    for(let i=0;i<pts.length-1;i++){const L=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]);
+     rsum+=Math.hypot((pts[i][0]+pts[i+1][0])/2-cx,(pts[i][1]+pts[i+1][1])/2-cz)*L;}}
+   const diam=2*rsum/wsum,lanes=diam>=21?2:1;
+   window.__citiRoundabouts.groups++;
+   if(lanes===2)window.__citiRoundabouts.twoLane++;else window.__citiRoundabouts.oneLane++;
+   for(const ri of idx){const r=data.roads[ri],target=lanes===2?8.6:7.6;
+    if(r.w<target){r.w=target;window.__citiRoundabouts.widenedRoads++;}
+    r.rbLanes=lanes;
+    // Ancho pintado: 2 carriles de 3,7-4,0 m con margen a ambos bordes
+    // (antes flechas a +-2,6 m sin divisor: carriles desiguales);
+    // 1 carril ancho de 4,6 m centrado en minirrotondas.
+    r.rbPaintW=lanes===2?Math.min(r.w-1.2,8.0):Math.min(r.w-1.6,4.6);
+    window.__citiRoundabouts.minLane=Math.min(window.__citiRoundabouts.minLane,r.rbPaintW/lanes);}}
+  // Entradas/salidas: acceso que toca el anillo con carril <3,25 m se
+  // ensancha a 3,25 m reales por carril (solo ese acceso).
+  const rbNodes=new Set(nodeOwner.keys());
+  for(const r of data.roads){if(r.roundabout||r.c==='service')continue;
+   const tot=(r.lf||0)+(r.lb||0);if(!tot||r.w>=tot*3.25)continue;
+   if(rbNodes.has(r.pts[0][0]+','+r.pts[0][1])||rbNodes.has(r.pts[r.pts.length-1][0]+','+r.pts[r.pts.length-1][1])){
+    r.w=tot*3.25;window.__citiRoundabouts.accessWidened++;}}}
  // ===== Red vial planarizada (sin solapes) =====
  // La simplificación OSM dejó ~400 cruces sin nodo compartido: las cintas se
  // cruzaban unas sobre otras. Se parte cada segmento en sus intersecciones
@@ -231,7 +279,8 @@ async function init(){
  {const segs=[];
   data.roads.forEach((r,ri)=>{for(let i=0;i<r.pts.length-1;i++){
    const a=r.pts[i],b=r.pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
-   if(L>.5){const tot=(r.lf||0)+(r.lb||0),lw=Math.max(r.lane_w||3,3);
+   if(L>.5){const tot=r.rbLanes||((r.lf||0)+(r.lb||0)),
+     lw=r.rbLanes?r.rbPaintW/r.rbLanes:Math.max(r.lane_w||3,3);
     segs.push({ri,i,a,b,L,h:r.w/2,ux:(b[0]-a[0])/L,uz:(b[1]-a[1])/L,
      minHalf:Math.min(r.w/2,tot*lw/2+.2)});}}});
   const grid=new Map(),CELL=50;
@@ -556,22 +605,88 @@ async function init(){
     }}}
   const g=merged(pos,col);g.setIndex(idx);
   layers.aceras.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,flatShading:true})));}
- // Edificios extruidos fusionados (1 draw call)
+ // Edificios extruidos fusionados (1 draw call), recortados contra
+ // TODAS las calzadas (v3.5): la huella OSM de algunos edificios
+ // atravesaba calles (y el ensanche de rotondas/accesos puede crear
+ // nuevos solapes). Cada huella se resta contra el corredor de cada
+ // segmento cercano (semiancho + 0,25 m de resguardo); lo que queda
+ // se extruye y también manda en colisión. No se desplaza ni se
+ // inventa huella: solo se recorta lo que pisaba calzada, y si un
+ // edificio quedaba entero sobre la calle desaparece (contado).
  {const pos=[],col=[],pal=[0xe8e0d0,0xded2bd,0xf0e7d6,0xd8c9ae,0xe2c9b8].map(h=>new THREE.Color(h));
-  data.buildings.forEach((b,bi)=>{const c=pal[bi%pal.length],pts=b.pts;
-   buildingPolys.push(pts); {const xs=pts.map(q=>q[0]),zs=pts.map(q=>q[1]);
-    for(let gx=Math.floor(Math.min(...xs)/50);gx<=Math.floor(Math.max(...xs)/50);gx++)
-     for(let gz=Math.floor(Math.min(...zs)/50);gz<=Math.floor(Math.max(...zs)/50);gz++){
-      const k=gx+','+gz; if(!bGrid.has(k))bGrid.set(k,[]); bGrid.get(k).push(pts);}}
-   const base=pts.map(p=>[p[0]*S,groundY(p[0],p[1]),p[1]*S]);
-   const top=base.map(p=>[p[0],p[1]+b.h*S,p[2]]);
-   const v=pts.map(p=>new THREE.Vector2(p[0]*S,p[1]*S));let faces=[];try{faces=THREE.ShapeUtils.triangulateShape(v,[]);}catch(e){}
-   for(const f of faces)for(const i of f){pos.push(...top[i]);col.push(c.r,c.g,c.b);}
-   for(let i=0;i<pts.length;i++){const j=(i+1)%pts.length;
-    tri(pos,base[i],base[j],top[j]);tri(pos,base[i],top[j],top[i]);
-    for(let k=0;k<6;k++)col.push(c.r*.92,c.g*.92,c.b*.92);}});
+  const area=poly=>{let a=0;for(let i=0;i<poly.length;i++){const p=poly[i],q=poly[(i+1)%poly.length];a+=p[0]*q[1]-q[0]*p[1];}return a/2;};
+  const clipHalf=(poly,a,b,keepInside)=>{ // arista a->b de corredor CCW: interior = izquierda
+   const out=[],cross=p=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]);
+   for(let i=0;i<poly.length;i++){const cur=poly[i],prv=poly[(i+poly.length-1)%poly.length];
+    const cc=cross(cur),cp=cross(prv);
+    const inC=keepInside?cc>=-1e-9:cc<=1e-9,inP=keepInside?cp>=-1e-9:cp<=1e-9;
+    if(inC!==inP){const t=cp/(cp-cc);out.push([prv[0]+(cur[0]-prv[0])*t,prv[1]+(cur[1]-prv[1])*t]);}
+    if(inC)out.push(cur);}
+   return out;};
+  const subtractQuad=(poly,quad)=>{
+   if(area(quad)<0)quad=[...quad].reverse();
+   let pieces=[],current=[poly];
+   for(let e=0;e<4&&current.length;e++){const a=quad[e],b=quad[(e+1)%4],next=[];
+    for(const pc of current){
+     const outside=clipHalf(pc,a,b,false),inside=clipHalf(pc,a,b,true);
+     if(outside.length>=3&&Math.abs(area(outside))>.05)pieces.push(outside);
+     if(inside.length>=3&&Math.abs(area(inside))>.05)next.push(inside);}
+    current=next;}
+   return pieces;}; // lo que sigue en current estaba dentro del corredor: fuera
+  // Rejilla de corredores viales con el ancho ya ensanchado
+  const corrGrid=new Map();
+  data.roads.forEach(r=>{for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1];
+   if(Math.hypot(B[0]-A[0],B[1]-A[1])<.5)continue;
+   const sg={A,B,h:r.w/2+.25,x0:Math.min(A[0],B[0])-r.w*.8-1,x1:Math.max(A[0],B[0])+r.w*.8+1,z0:Math.min(A[1],B[1])-r.w*.8-1,z1:Math.max(A[1],B[1])+r.w*.8+1};
+   for(let gx=Math.floor((Math.min(A[0],B[0])-25)/50);gx<=Math.floor((Math.max(A[0],B[0])+25)/50);gx++)
+    for(let gz=Math.floor((Math.min(A[1],B[1])-25)/50);gz<=Math.floor((Math.max(A[1],B[1])+25)/50);gz++){
+     const k=gx+','+gz;if(!corrGrid.has(k))corrGrid.set(k,[]);corrGrid.get(k).push(sg);}}});
+  const stats={total:data.buildings.length,affected:0,fullyRemoved:0,pieces:0,removedArea:0,keptArea:0};
+  window.__citiBuildings=stats;window.__citiAudit={roads:data.roads,buildingPolys,layers};
+  data.buildings.forEach((b,bi)=>{const c=pal[bi%pal.length];
+   const xs=b.pts.map(q=>q[0]),zs=b.pts.map(q=>q[1]);
+   const cand=new Set();
+   for(let gx=Math.floor((Math.min(...xs)-10)/50);gx<=Math.floor((Math.max(...xs)+10)/50);gx++)
+    for(let gz=Math.floor((Math.min(...zs)-10)/50);gz<=Math.floor((Math.max(...zs)+10)/50);gz++)
+     for(const sg of (corrGrid.get(gx+','+gz)||[]))cand.add(sg);
+   const bboxOf=pts=>{let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
+    for(const q of pts){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);z0=Math.min(z0,q[1]);z1=Math.max(z1,q[1]);}
+    return {pts,x0,x1,z0,z1};};
+   let pieces=[bboxOf(b.pts)];const area0=Math.abs(area(b.pts));
+   for(const sg of cand){if(!pieces.length)break;
+    if(sg.x1<Math.min(...xs)||sg.x0>Math.max(...xs)||sg.z1<Math.min(...zs)||sg.z0>Math.max(...zs))continue;
+    const dx=sg.B[0]-sg.A[0],dz=sg.B[1]-sg.A[1],L=Math.hypot(dx,dz)||1;
+    const ux=dx/L,uz=dz/L,nx=-uz*sg.h,nz=ux*sg.h;
+    // Corredor con extremos cuadrados extendidos: en curvas los
+    // corredores vecinos se solapan y no dejan cuña sin recortar.
+    const A=[sg.A[0]-ux*sg.h,sg.A[1]-uz*sg.h],B=[sg.B[0]+ux*sg.h,sg.B[1]+uz*sg.h];
+    const quad=[[A[0]+nx,A[1]+nz],[B[0]+nx,B[1]+nz],[B[0]-nx,B[1]-nz],[A[0]-nx,A[1]-nz]];
+    const qb=bboxOf(quad),next=[];
+    for(const pc of pieces){
+     if(pc.x1<qb.x0||pc.x0>qb.x1||pc.z1<qb.z0||pc.z0>qb.z1){next.push(pc);continue;}
+     for(const cut of subtractQuad(pc.pts,quad))next.push(bboxOf(cut));}
+    pieces=next;}
+   pieces=pieces.map(pc=>pc.pts);
+   const area1=pieces.reduce((t,pc)=>t+Math.abs(area(pc)),0);
+   stats.keptArea+=area1;
+   if(area0-area1>.5){stats.affected++;stats.removedArea+=area0-area1;}
+   if(!pieces.length){stats.fullyRemoved++;return;}
+   stats.pieces+=pieces.length;
+   for(const pts of pieces){
+    buildingPolys.push(pts);
+    const pxs=pts.map(q=>q[0]),pzs=pts.map(q=>q[1]);
+    for(let gx=Math.floor(Math.min(...pxs)/50);gx<=Math.floor(Math.max(...pxs)/50);gx++)
+     for(let gz=Math.floor(Math.min(...pzs)/50);gz<=Math.floor(Math.max(...pzs)/50);gz++){
+      const k=gx+','+gz;if(!bGrid.has(k))bGrid.set(k,[]);bGrid.get(k).push(pts);}
+    const base=pts.map(p=>[p[0]*S,groundY(p[0],p[1]),p[1]*S]);
+    const top=base.map(p=>[p[0],p[1]+b.h*S,p[2]]);
+    const v=pts.map(p=>new THREE.Vector2(p[0]*S,p[1]*S));let faces=[];
+    try{faces=THREE.ShapeUtils.triangulateShape(v,[]);}catch(e){}
+    for(const f of faces)for(const i of f){pos.push(...top[i]);col.push(c.r,c.g,c.b);}
+    for(let i=0;i<pts.length;i++){const j=(i+1)%pts.length;
+     tri(pos,base[i],base[j],top[j]);tri(pos,base[i],top[j],top[i]);
+     for(let k=0;k<6;k++)col.push(c.r*.92,c.g*.92,c.b*.92);}}});
   layers.edificios.add(new THREE.Mesh(merged(pos,col),new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,flatShading:true})));}
-
  // Señalización horizontal procedural (auditada): calzada centrada en la
  // envolvente (carriles de lane_w, márgenes = aparcamiento sin pintar),
  // recorte en cruces para no atravesar la caja del cruce, sin línea central
@@ -585,7 +700,7 @@ async function init(){
    tri(pos,q[0],q[1],q[2]);tri(pos,q[0],q[2],q[3]);for(let k=0;k<6;k++)col.push(c.r,c.g,c.b);};
   // Flechas de carril, triángulo de ceda y STOP en el suelo (v3.3):
   // señalización que puntúa, en la misma malla fusionada de pintura.
-  const sigCounts={arrows:0,turnArrows:0,roundaboutArrows:0,roundaboutEntryArrows:0,yieldGround:0,stopGround:0};
+  const sigCounts={arrows:0,turnArrows:0,roundaboutArrows:0,roundaboutEntryArrows:0,roundaboutExitArrows:0,yieldGround:0,stopGround:0};
   window.__citiSignaling=sigCounts;
   const poly=(pts,c,y)=>{const q=pts.map(pt=>[pt[0]*S,groundY(pt[0],pt[1])+y+deckLiftAt(pt[0],pt[1]),pt[1]*S]);
    for(let i=1;i<q.length-1;i++){tri(pos,q[0],q[i],q[i+1]);for(let k=0;k<3;k++)col.push(c.r,c.g,c.b);}};
@@ -623,14 +738,21 @@ async function init(){
    return Math.min(t,35);};
   data.roads.forEach((r,ri)=>{const total=(r.lf||0)+(r.lb||0);
    if(!total||r.c==='service')return;
-   const laneW=Math.min(Math.max(r.lane_w||3,3),r.w/total),carW=total*laneW,y=.0032; // carril pintado = carril físico, sin carril exterior recortado
+   const laneW=r.rbLanes?r.rbPaintW/r.rbLanes:Math.min(Math.max(r.lane_w||3,3),r.w/total),
+    carW=r.rbLanes?r.rbPaintW:total*laneW,y=.0032; // carril pintado = carril físico, sin carril exterior recortado
    const cum=[0];for(let i=1;i<r.pts.length;i++)cum.push(cum[i-1]+Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]));
    for(let i=0;i<r.pts.length-1;i++){const A=r.pts[i],B=r.pts[i+1],L=cum[i+1]-cum[i];if(L<2)continue;
     const ux=(B[0]-A[0])/L,uz=(B[1]-A[1])/L;
     const d0=trimAt(A,ri,ux,uz),d1=L-trimAt(B,ri,ux,uz);if(d1-d0<1.5)continue;
     const P=d=>[A[0]+ux*d,A[1]+uz*d],a=P(d0),b=P(d1);
     if(r.c!=='living_street'){quad(a,b,-carW/2+.18,.08,white,y);quad(a,b,carW/2-.18,.08,white,y);}
-    if(r.roundabout||r.c==='living_street')continue;
+    if(r.roundabout){ // divisor discontinuo entre los 2 carriles del anillo
+     if(r.rbLanes===2){const startD=cum[i]+d0,endD=cum[i]+d1;
+      for(let d=Math.floor(startD/6)*6;d<endD;d+=6){
+       const s0=Math.max(startD,d),s1=Math.min(endD,d+3);if(s1-s0<.4)continue;
+       quad(P(s0-cum[i]),P(s1-cum[i]),0,.08,white,y);}}
+     continue;}
+    if(r.c==='living_street')continue;
     for(let k=1;k<total;k++){const off=-carW/2+k*laneW,center=(k===r.lb&&r.lb>0&&r.lf>0);
      if(center&&total>=4){quad(a,b,off,.10,yellow,y);continue;}
      // discontinua 3 m / hueco 3 m con fase por distancia acumulada de la vía
@@ -680,7 +802,7 @@ async function init(){
      const n=Math.max(1,Math.round(L/18));
      for(let k=0;k<n;k++){const t=(k+.5)/n,mx=A[0]+(B[0]-A[0])*t,mz=A[1]+(B[1]-A[1])*t;
       let rx=mx-c.x,rz=mz-c.z;const rl=Math.hypot(rx,rz)||1;rx/=rl;rz/=rl;
-      const tx=rz,tz=-rx,offs=r.w>=9?[-2.6,2.6]:[0];
+      const tx=rz,tz=-rx,offs=r.rbLanes===2?[-r.rbPaintW/4,r.rbPaintW/4]:[0]; // centro exacto de cada carril
       for(const off of offs){arrow(mx+rx*off,mz+rz*off,tx,tz,'through',.0037);
        sigCounts.roundaboutArrows++;}}}}
    // Entradas: segmento cuyo extremo toca el anillo; flecha en cada
@@ -697,11 +819,18 @@ async function init(){
       if(rbNodes.has(other[0]+','+other[1]))continue;
       const back=Math.min(13,Math.max(6,L-3));
       const cx=node[0]-(endB?ux:-ux)*back,cz=node[1]-(endB?uz:-uz)*back;
-      const lanes=endB?Array.from({length:r.lf||0},(_,k)=>(r.lb||0)+k)
+      const entry=endB?Array.from({length:r.lf||0},(_,k)=>(r.lb||0)+k)
                       :Array.from({length:r.lb||0},(_,k)=>k);
-      for(const k of lanes){const off=-carW/2+(k+.5)*laneW;
+      for(const k of entry){const off=-carW/2+(k+.5)*laneW;
        arrow(cx+nx*off,cz+nz*off,endB?ux:-ux,endB?uz:-uz,'through',.0037);
-       sigCounts.roundaboutEntryArrows++;}}}});}
+       sigCounts.roundaboutEntryArrows++;}
+      // Salida: flecha en cada carril que abandona el anillo, alineada
+      // con su centro y apuntando fuera de la rotonda.
+      const exit=endB?Array.from({length:r.lb||0},(_,k)=>k)
+                     :Array.from({length:r.lf||0},(_,k)=>(r.lb||0)+k);
+      for(const k of exit){const off=-carW/2+(k+.5)*laneW;
+       arrow(cx+nx*off,cz+nz*off,endB?-ux:ux,endB?-uz:uz,'through',.0037);
+       sigCounts.roundaboutExitArrows++;}}}});}
   // Ceda/stop pintados en el suelo en los 18+6 puntos OSM: triángulo y
   // línea discontinua (ceda) o línea de detención + STOP (stop), solo
   // sobre los carriles del acceso, antes del cruce.
@@ -1063,7 +1192,7 @@ async function init(){
   layers.semaforos.add(pole,head,lamp,stopMesh,pedPole,pedHead,pedLamp);
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m (avenidas 3,25 m ensanchadas) · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles y rotondas antihorarias, ceda/stop en suelo y vertical reglamentaria (límites y sentido prohibido derivados, marcados inferido)`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria (límites y sentido prohibido derivados, marcados inferido)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
