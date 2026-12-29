@@ -2386,7 +2386,7 @@ async function init(){
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  buildRoadIndex(data); // índice semántico Profe sobre la geometría final
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual) flechitas de orientación por carril y combos de giro izquierda/recto/derecha por carril en la planta (próximo cruce en ámbar con distancia y movimientos de mi carril) para orientarse y saber cuándo girar en primera persona; carrocería fina estilo GT elegante con capó inclinado subido, frontal/trasera afinados (faros rasgados, pilotos redondos, difusor y escapes), pilares/esquinas de ventana más finos y espejos laterales modernos de carcasa ovalada baja en la base del pilar A/esquina de la puerta (posición de los círculos de Samuel), al color de la carrocería y orientados al conductor para verlos girando la cabeza sin tapar pantallas; detalles finos de carrocería (nervios del capó, juntas de puerta, matrículas, reflectores, spoiler y llantas de radios) y cabeza 3D flotante transparente en la posición y altura del piloto sentado, que gira mirando hacia donde mira la cámara sin tapar la vista; espejos laterales un poco más adelante a la misma altura y ajuste horizontal del asiento/cabeza hacia los lados (±10 cm, guardado) en el panel Vista; mensajes de acción del cuadro y la computadora parpadean al aparecer/cambiar (urgente frenar en rojo-ámbar con recordatorio, texto siempre legible); paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual) flechitas de orientación por carril y combos de giro izquierda/recto/derecha por carril en la planta (próximo cruce en ámbar con distancia y movimientos de mi carril) para orientarse y saber cuándo girar en primera persona; carrocería fina estilo GT elegante con capó inclinado subido, frontal/trasera afinados (faros rasgados, pilotos redondos, difusor y escapes), pilares/esquinas de ventana más finos y espejos laterales modernos de carcasa ovalada baja en la base del pilar A/esquina de la puerta (posición de los círculos de Samuel), al color de la carrocería y orientados al conductor para verlos girando la cabeza sin tapar pantallas; detalles finos de carrocería (nervios del capó, juntas de puerta, matrículas, reflectores, spoiler y llantas de radios) y cabeza 3D flotante transparente en la posición y altura del piloto sentado, que gira mirando hacia donde mira la cámara sin tapar la vista; espejos laterales en la esquina de la puerta/base del pilar A (marca verde de Samuel, no sobre el capó) y ajuste horizontal del asiento/cabeza hacia los lados (±10 cm, guardado) en el panel Vista; mensajes de acción del cuadro y la computadora parpadean al aparecer/cambiar (urgente frenar en rojo-ámbar con recordatorio, texto siempre legible); paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
@@ -2494,19 +2494,20 @@ const M=m=>m*S;
   cPillar.position.set(sx*M(.755),M(1.09),M(-1.06)); cPillar.rotation.x=.41; cabinMesh.add(cPillar);
   const rail=new THREE.Mesh(new THREE.BoxGeometry(M(.025),M(.025),M(1.36)),chromeM);
   rail.position.set(sx*M(.755),M(1.325),M(-.265)); cabinMesh.add(rail);
-  // Retrovisores laterales modernos (v5.8): misma base baja y misma
-  // altura de los círculos de Samuel, traídos 12 cm hacia adelante
-  // (centro z=0,80 -> 0,92, altura intacta 0,985 m) porque quedaban
-  // muy atrás. Desde el ojo (0,42,-0,10) pasan de +32°/-57° a
-  // +29°/-54°: con el giro de cabeza de 46° entran casi centrados,
-  // se leen enteros y no tapan cuadro ni computadora.
+  // Retrovisores laterales modernos (v5.9): en la marca verde de
+  // Samuel, esquina de la puerta/base del pilar A (centro z=0,80,
+  // altura 0,985 m), no adelantados sobre el capó/aleta como en
+  // v5.8 (z=0,92). La junta delantera de puerta va en z=0,80 y el
+  // cristal lateral arranca en z=0,785: la base nace justo ahí.
+  // Desde el ojo (0,42,-0,10) quedan a +32°/-57°: con el giro de
+  // cabeza de 46° entran casi centrados y se leen enteros.
   const baseM=new THREE.Mesh(new THREE.CylinderGeometry(M(.035),M(.055),M(.13),10),blackM);
-  baseM.position.set(sx*M(.865),M(.925),M(.895)); baseM.rotation.z=sx*.35; cabinMesh.add(baseM);
+  baseM.position.set(sx*M(.865),M(.925),M(.775)); baseM.rotation.z=sx*.35; cabinMesh.add(baseM);
   const stalk=new THREE.Mesh(new THREE.CylinderGeometry(M(.016),M(.022),M(.17),10),blackM);
-  stalk.position.set(sx*M(.925),M(.955),M(.91));
+  stalk.position.set(sx*M(.925),M(.955),M(.79));
   stalk.rotation.z=sx*1.18; cabinMesh.add(stalk); // brazo corto ascendente
-  const mg=new THREE.Group(); mg.position.set(sx*M(.99),M(.985),M(.92));
-  mg.rotation.y=sx>0?.49:-.77; cabinMesh.add(mg);
+  const mg=new THREE.Group(); mg.position.set(sx*M(.99),M(.985),M(.80));
+  mg.rotation.y=sx>0?.54:-.82; cabinMesh.add(mg);
   sideMirrorGroups.push({g:mg,sx,base:mg.rotation.y});
   const housing=new THREE.Mesh(new THREE.SphereGeometry(M(.5),20,14),redM);
   housing.scale.set(.225,.118,.052); mg.add(housing); // carcasa ovalada moderna
@@ -2716,14 +2717,14 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,driverSeat
  // laterales, para que al ocultar la cabina de cristal siga habiendo coche.
  for(const sx of[-1,1]){
   box(fpFrame,.055,.68,.06,trim,sx*.77,1.09,.60,-.675); // pilar A fino
-  // Espejo moderno bajo en base del pilar A (v5.8), igual que fuera:
-  // 12 cm más adelante a la misma altura, carcasa ovalada y cristal.
+  // Espejo moderno en la esquina de la puerta/base del pilar A
+  // (v5.9, marca verde), igual que fuera: no sobre el capó.
   const baseM=new THREE.Mesh(new THREE.CylinderGeometry(M(.035),M(.055),M(.13),10),trim);
-  baseM.position.set(sx*M(.865),M(.925),M(.895));baseM.rotation.z=sx*.35;fpFrame.add(baseM);
+  baseM.position.set(sx*M(.865),M(.925),M(.775));baseM.rotation.z=sx*.35;fpFrame.add(baseM);
   const stalk=new THREE.Mesh(new THREE.CylinderGeometry(M(.016),M(.022),M(.17),10),trim);
-  stalk.position.set(sx*M(.925),M(.955),M(.91));stalk.rotation.z=sx*1.18;fpFrame.add(stalk);
-  const mg=new THREE.Group();mg.position.set(sx*M(.99),M(.985),M(.92));
-  mg.rotation.y=sx>0?.49:-.77; fpFrame.add(mg);
+  stalk.position.set(sx*M(.925),M(.955),M(.79));stalk.rotation.z=sx*1.18;fpFrame.add(stalk);
+  const mg=new THREE.Group();mg.position.set(sx*M(.99),M(.985),M(.80));
+  mg.rotation.y=sx>0?.54:-.82; fpFrame.add(mg);
   sideMirrorGroups.push({g:mg,sx,base:mg.rotation.y});
   const housing=new THREE.Mesh(new THREE.SphereGeometry(M(.5),20,14),redFp);
   housing.scale.set(.225,.118,.052);mg.add(housing);
@@ -2820,7 +2821,7 @@ try{const saved=JSON.parse(localStorage.getItem('citiViewAdj')||'null');
   const off=e=>{e.preventDefault();if(viewAdj.yawTarget===v)viewAdj.yawTarget=0;};
   b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);
   b.addEventListener('pointerleave',off);b.addEventListener('pointercancel',off);};
- hold('lookL',.80);hold('lookR',-.80); // giro de cabeza 46°: espejos adelantados (+29°/-54°) entran casi centrados
+ hold('lookL',.80);hold('lookR',-.80); // giro de cabeza 46°: espejos en esquina puerta/pilar A (+32°/-57°) entran casi centrados
  document.getElementById('lookC').onclick=()=>{viewAdj.yawTarget=0;viewAdj.yaw=0;};
  // Arrastrar en primera persona = girar la cabeza; al soltar, al frente.
  let dragLook=null;
