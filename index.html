@@ -96,6 +96,11 @@ button.on{background:var(--acc);color:#1a1600;border-color:var(--acc);font-weigh
 #profeCanvas{width:100%;height:auto;display:block;border-radius:10px;background:rgba(7,19,28,.72);opacity:.84;touch-action:manipulation}
 #profeSub{min-height:34px;padding:6px 4px 2px;font-size:13px;line-height:1.3;color:#fff;text-shadow:0 1px 3px #000,0 0 8px rgba(0,0,0,.85)}
 #profeSub b{color:var(--acc)}
+#profeSub{border-radius:9px}
+#profeSub.flash-urgent{animation:profeFlashUrgent .6s ease-in-out 6}
+#profeSub.flash-action{animation:profeFlashAction .6s ease-in-out 4}
+@keyframes profeFlashUrgent{0%,100%{background:transparent;box-shadow:none}50%{background:rgba(227,6,19,.85);box-shadow:0 0 0 2px #ffcc00}}
+@keyframes profeFlashAction{0%,100%{background:transparent;box-shadow:none}50%{background:rgba(185,106,0,.75);box-shadow:0 0 0 2px rgba(255,204,0,.8)}}
 #profeBtns{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
 #profeBtns button{flex:1;padding:6px 4px;font-size:12px;white-space:nowrap}
 #profeQuiz{display:none;gap:5px;margin-top:6px}

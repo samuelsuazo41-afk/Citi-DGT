@@ -2386,7 +2386,7 @@ async function init(){
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  buildRoadIndex(data); // índice semántico Profe sobre la geometría final
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual) flechitas de orientación por carril y combos de giro izquierda/recto/derecha por carril en la planta (próximo cruce en ámbar con distancia y movimientos de mi carril) para orientarse y saber cuándo girar en primera persona; paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual) flechitas de orientación por carril y combos de giro izquierda/recto/derecha por carril en la planta (próximo cruce en ámbar con distancia y movimientos de mi carril) para orientarse y saber cuándo girar en primera persona; mensajes de acción del cuadro y la computadora parpadean al aparecer/cambiar (urgente frenar en rojo-ámbar con recordatorio, texto siempre legible); paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
@@ -2960,9 +2960,15 @@ function nearbySignal(now){
   if(ahead<-3||d>90||align<0.65)continue;
   if(!best||ahead<best.ahead)best={it,ahead,d,state:signalStateAt(it.cl,it.phase,now)};}
  return best;}
-function profeSpeak(text,force=false){
+function flashProfeSub(level){
+ const sub=document.getElementById('profeSub');if(!sub)return;
+ sub.classList.remove('flash-urgent','flash-action');void sub.offsetWidth;
+ sub.classList.add(level===2?'flash-urgent':'flash-action');}
+function profeSpeak(text,force=false,flashLevel=null){
  const sub=document.getElementById('profeSub');
  if(sub)sub.innerHTML='<b>🎓 Profe DGT:</b> '+text;
+ if(flashLevel!==null)flashProfeSub(flashLevel);
+ else if(force)flashProfeSub(1);
  if(!PROFE.voice||!('speechSynthesis' in window))return;
  const now=performance.now();
  if(!force&&(!PROFE.spokenOnce||now-PROFE.lastSpeak<6000))return;
@@ -2996,6 +3002,39 @@ function wrapText(c,text,x,y,maxW,lh,maxLines=3){
   else line=test;}
  if(line&&lines<maxLines)c.fillText(line,x,y);return y+lh;}
 // ===== Dos pantallas v5.0: cuadro del volante + computadora con datos =====
+// Mensajes de acción que parpadean al aparecer/cambiar (v5.3): Samuel
+// se perdía el «frena» porque el texto cambiaba sin llamar la vista.
+// Parpadea el FONDO (pastilla), nunca el texto: el mensaje se lee en
+// las dos fases. Urgente (frena/sentido contrario/levanta gas) rojo-
+// ámbar 3,2 s y recordatorio breve cada 6 s mientras persista; acción
+// normal ámbar 2,2 s; resto un pulso suave de 1,4 s. Cambios en ráfaga
+// (<0,9 s, p. ej. gas progresivo/ritmo) no reinician el parpadeo salvo
+// que suba la urgencia: así no molesta ni se vuelve estroboscopio.
+function makeFlash(){return{text:'',since:-1e9,until:0,level:0};}
+const ACTION_FLASH=makeFlash(),LESSON_FLASH=makeFlash();
+function flashState(store,text,level,now=performance.now()){
+ if(text!==store.text){
+  if(now-store.since>=900||level>store.level){
+   store.since=now;
+   store.until=now+(level===2?3200:level===1?2200:1400);}
+  store.text=text;store.level=level;}
+ const elapsed=now-store.since;
+ const active=now<store.until||
+  (store.level===2&&elapsed>=3200&&(elapsed%6000)<900);
+ return{level:store.level,active,phase:Math.floor(elapsed/300)%2===0};}
+function actionLevel(text){
+ if(/^Frena:/.test(text)||/Sentido contrario|Levanta gas/.test(text))return 2;
+ if(/Reduce peatones|sujeta el freno|Bajada retén|Gas progresivo|R atrás|Glorieta exterior|N sin tracción/.test(text))return 1;
+ return 0;}
+function actionFlash(text){return flashState(ACTION_FLASH,text,actionLevel(text));}
+// Colores de la pastilla según nivel/fase, con texto legible en ambas.
+function flashColors(f){
+ if(f.level===2)return f.phase?['rgba(227,6,19,.94)','#fff','#ffcc00']
+  :['rgba(255,179,0,.94)','#201400','#ff3b30'];
+ if(f.level===1)return f.phase?['rgba(255,179,0,.92)','#201400','#ffcc00']
+  :['rgba(255,179,0,.22)','#ffcc00','rgba(255,204,0,.65)'];
+ return f.phase?['rgba(24,200,185,.40)','#fff','rgba(24,200,185,.8)']
+  :['rgba(24,200,185,.12)','#fff','rgba(24,200,185,.45)'];}
 // Consejo de marcha/acción según estado real (pedales, pendiente, límite,
 // semáforo/señal delante). D es automático: el consejo es de conducción,
 // no de cambiar de marcha a mano.
@@ -3099,17 +3138,25 @@ function drawClusterCanvas(c,W,H,kmh,gear){
   c.strokeStyle='#e30613';c.lineWidth=8;c.beginPath();c.arc(187,44,22,0,7);c.stroke();
   c.fillStyle='#111';c.font='bold 25px system-ui';c.fillText(loc.limit,187,45);}
  // derecha: P-R-N-D, marcha grande, consejo y pedales
- const px=392;
+ const px=392,advice=gearAdvice(gear),aFlash=actionFlash(advice);
  ['P','R','N','D'].forEach((g,i)=>{const x=px+i*66;
   c.fillStyle=g===gear?'#b96a00':'#16303a';
   c.beginPath();c.roundRect(x,18,56,40,10);c.fill();
   c.fillStyle=g===gear?'#fff':'#7fa8a0';c.font='bold 27px system-ui';
   c.fillText(g,x+28,39);});
- c.strokeStyle='#ffcc00';c.lineWidth=5;c.beginPath();c.arc(px+66,138,54,0,7);c.stroke();
+ c.strokeStyle=aFlash.active&&aFlash.level===2?(aFlash.phase?'#ff3b30':'#ffcc00'):'#ffcc00';
+ c.lineWidth=aFlash.active&&aFlash.level===2?8:5;
+ c.beginPath();c.arc(px+66,138,54,0,7);c.stroke();
  c.fillStyle='#ffcc00';c.font='bold 68px system-ui';c.fillText(gear,px+66,132);
  c.fillStyle='#9fd8d2';c.font='21px system-ui';c.fillText('marcha',px+66,172);
- c.textAlign='left';c.fillStyle='#fff';c.font='bold 27px system-ui';
- wrapText(c,gearAdvice(gear),px+142,104,W-px-154,33,3);
+ c.textAlign='left';
+ if(aFlash.active){const[bg,,bd]=flashColors(aFlash);
+  c.fillStyle=bg;c.beginPath();
+  c.roundRect(px+134,74,W-px-138,90,14);c.fill();
+  c.strokeStyle=bd;c.lineWidth=3;c.stroke();}
+ c.fillStyle=aFlash.active?flashColors(aFlash)[1]:'#fff';
+ c.font='bold 27px system-ui';
+ wrapText(c,advice,px+142,104,W-px-154,33,3);
  // barras de pedal: el cuadro responde al gas/freno que pisas
  const pedal=(y,label,on,col)=>{c.fillStyle='#9fd8d2';c.font='bold 20px system-ui';
   c.fillText(label,px+142,y+7);c.fillStyle='#16303a';
@@ -3351,11 +3398,11 @@ function drawProfeCanvas(c,W,H,kmh,gear){
  // filas de datos vivos
  const sig=PROFE.signal,nxt=PROFE.near.find(x=>x.ahead>2);
  const stopM=Math.abs(P.v)+P.v*P.v/(2*6.8); // reacción 1 s + frenada
- const narrow=W<700,rows=[
+ const narrow=W<700,advice=gearAdvice(gear),aFlash=actionFlash(advice),rows=[
   ['Velocidad',v+'/'+(loc?loc.limit:'—')+' km/h'+
    (loc&&v>loc.limit?' · ⚠️ +'+(v-loc.limit):loc&&!narrow?' · margen '+(loc.limit-v):''),
    loc&&v>loc.limit+3?'#ff8a80':'#fff'],
-  ['Acción',gearAdvice(gear),'#ffcc00'],
+  ['Acción',advice,'#ffcc00'],
   ['Delante',sig?((sig.state==='R'?'🔴':sig.state==='A'?'🟠':'🟢')+' Semáforo '+
     Math.max(1,Math.round(sig.ahead))+' m')
    :nxt?(nxt.code+' '+nxt.name+' · '+Math.max(1,Math.round(nxt.ahead))+' m'):'Sin señal próxima','#fff'],
@@ -3366,14 +3413,24 @@ function drawProfeCanvas(c,W,H,kmh,gear){
    (P.grade>=0?'+':'')+Math.round(P.grade*100)+'%'+(narrow?'':' · '+(input.gas?'gas':input.brake?'freno':'sin pedal')),'#fff']];
  let ry=H*0.42;
  for(const[label,val,col]of rows){
-  c.fillStyle='#7fa8a0';c.font='bold '+Math.round(18*k)+'px system-ui';
+  const isAction=label==='Acción',flashing=isAction&&aFlash.active;
+  if(flashing){const[bg,,bd]=flashColors(aFlash);
+   c.fillStyle=bg;c.beginPath();
+   c.roundRect(px+104*k,ry-21*k,pw-104*k,29*k,8*k);c.fill();
+   c.strokeStyle=bd;c.lineWidth=2;c.stroke();}
+  c.fillStyle=flashing?'#ffcc00':'#7fa8a0';
+  c.font='bold '+Math.round(18*k)+'px system-ui';
   c.fillText(label.toUpperCase(),px,ry);
-  c.fillStyle=col;c.font=Math.round(22*Math.min(k,1))+'px system-ui';
+  c.fillStyle=flashing?flashColors(aFlash)[1]:col;
+  c.font=(isAction?'bold ':'')+Math.round(22*Math.min(k,1))+'px system-ui';
   c.fillText(fitText(c,val,pw-112*k),px+112*k,ry);ry+=H*0.065;}
  // lección contextual de manual
  const[ltitle,ltext]=profeLesson(),ly2=H*0.735;
- c.fillStyle='rgba(185,106,0,.28)';c.beginPath();
- c.roundRect(px-6,ly2,pw+10,H*0.24,10);c.fill();
+ const lFlash=flashState(LESSON_FLASH,ltitle+'|'+ltext,1);
+ c.fillStyle=lFlash.active&&lFlash.phase?'rgba(185,106,0,.55)':'rgba(185,106,0,.28)';
+ c.beginPath();c.roundRect(px-6,ly2,pw+10,H*0.24,10);c.fill();
+ if(lFlash.active){c.strokeStyle=lFlash.phase?'#ffcc00':'rgba(255,204,0,.45)';
+  c.lineWidth=2.5;c.stroke();}
  c.fillStyle='#ffcc00';c.font='bold '+Math.round(22*k)+'px system-ui';
  c.fillText('📖 '+ltitle,px,ly2+25*k);
  c.fillStyle='#fff';c.font=Math.round(20*Math.min(k,1))+'px system-ui';
@@ -3384,7 +3441,9 @@ function stepProfe(now){
  const[msg,key]=profeMessage(now);
  if(msg!==PROFE.msg){PROFE.msg=msg;
   const important=['wrong','red','amber','speed','cross'].includes(key)||key.startsWith('sign');
-  profeSpeak(msg,important&&key!==PROFE.key);}
+  const flashLevel=(key==='wrong'||key==='red'||key==='signR-2')?2
+   :(important||key==='offroad'||key==='rb')?1:null;
+  profeSpeak(msg,important&&key!==PROFE.key,flashLevel);}
  PROFE.key=key;
  const cv=document.getElementById('profeCanvas');
  if(cv)drawProfeCanvas(cv.getContext('2d'),cv.width,cv.height,P.v*3.6,gearSel);
