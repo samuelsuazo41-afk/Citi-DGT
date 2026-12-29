@@ -2297,7 +2297,7 @@ async function init(){
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  buildRoadIndex(data); // índice semántico Profe sobre la geometría final
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; paneles Profe/Vista transparentes y minimizables · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
@@ -2953,7 +2953,7 @@ function stepProfe(now){
  const cv=document.getElementById('profeCanvas');
  if(cv)drawProfeCanvas(cv.getContext('2d'),cv.width,cv.height,P.v*3.6,gearSel);
  if(teacherDraw&&now-teacherLast>500){teacherLast=now;teacherDraw(P.v*3.6,gearSel);}}
-function profeQuestion(){
+function profeQuestion(){setPanelMin('profe',false);
  const loc=PROFE.loc,near=PROFE.near.find(s=>SIGN_NAMES[s.code]);
  let q,opts,ok;
  if(near&&Math.random()<0.6){q='¿Qué significa '+near.code+'?';ok=near.name;
@@ -2972,6 +2972,23 @@ function profeQuestion(){
    box.classList.remove('on');
    profeSpeak(good?'Correcto. '+ok+'.':'No. Era: '+ok+'.',true);};
   box.appendChild(b);});}
+
+// Paneles Profe/Vista: transparentes (CSS) y minimizables a una cabecera
+// pequeña para no quitar visibilidad; el estado se guarda en el móvil.
+const panelMinState={profe:false,viewAdjust:false};
+try{Object.assign(panelMinState,JSON.parse(localStorage.getItem('citiPanelMin')||'{}'));}catch(e){}
+function setPanelMin(id,min){
+ const panel=document.getElementById(id);if(!panel)return;
+ panelMinState[id]=!!min;panel.classList.toggle('min',!!min);
+ const btn=document.getElementById(id==='profe'?'profeMin':'viewMin');
+ if(btn){btn.textContent=min?'+':'−';btn.title=min?'Expandir':'Minimizar';
+  btn.setAttribute('aria-expanded',String(!min));
+  btn.setAttribute('aria-label',(min?'Expandir':'Minimizar')+' panel '+(id==='profe'?'Profe':'Vista'));}
+ try{localStorage.setItem('citiPanelMin',JSON.stringify(panelMinState));}catch(e){}}
+for(const id of['profe','viewAdjust']){
+ const btn=document.getElementById(id==='profe'?'profeMin':'viewMin');
+ if(btn)btn.onclick=()=>setPanelMin(id,!panelMinState[id]);
+ setPanelMin(id,!!panelMinState[id]);}
 {const panel=document.getElementById('profe'),btn=document.getElementById('vProfe');
  btn.onclick=()=>{PROFE.on=!PROFE.on;panel.classList.toggle('on',PROFE.on);
   btn.classList.toggle('on',PROFE.on);
@@ -2985,7 +3002,7 @@ function profeQuestion(){
  document.getElementById('profeRepeat').onclick=()=>profeSpeak(PROFE.msg,true);
  document.getElementById('profeAsk').onclick=profeQuestion;
  const pb=document.getElementById('profePause');
- pb.onclick=()=>{PROFE.paused=!PROFE.paused;
+ pb.onclick=()=>{PROFE.paused=!PROFE.paused;if(PROFE.paused)setPanelMin('profe',false);
   pb.textContent=PROFE.paused?'▶ Seguir':'⏸ Pausa-flash';
   pb.classList.toggle('on',PROFE.paused);
   const[msg]=profeMessage(performance.now());PROFE.msg=msg;profeSpeak(msg,true);};
