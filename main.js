@@ -2297,7 +2297,7 @@ async function init(){
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  buildRoadIndex(data); // índice semántico Profe sobre la geometría final
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual); paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual) y flechitas de orientación por carril en la planta para orientarse en primera persona; paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
@@ -3051,15 +3051,54 @@ function drawProfeCanvas(c,W,H,kmh,gear){
  c.strokeStyle='rgba(24,200,185,.35)';c.lineWidth=2;
  for(const rr of[18,36,54]){c.beginPath();c.arc(cx,cy,rr*scale,0,7);c.stroke();}
  // calles cercanas en planta (verdad del mapa)
- const seen=new Set();
+ const seen=new Set(),plantSegs=[];
  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)
   for(const sg of roadGrid.get((Math.floor(P.x/50)+i)+','+(Math.floor(P.z/50)+j))||[]){
-   if(seen.has(sg))continue;seen.add(sg);
+   if(seen.has(sg))continue;seen.add(sg);plantSegs.push(sg);
    const[a,b]=[X(sg.a[0],sg.a[1]),X(sg.b[0],sg.b[1])];
    c.strokeStyle='#3d4a55';c.lineWidth=Math.max(3,sg.r.w*scale);c.lineCap='round';
    c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke();
    c.strokeStyle='rgba(255,255,255,.55)';c.lineWidth=1.4;c.setLineDash([7,7]);
    c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke();c.setLineDash([]);}
+ // Flechitas de orientación por carril (v5.1), como las pintadas en el
+ // mapa: cada carril con su sentido (lf avanza, lb vuelve; en glorieta
+ // todo el anillo antihorario). Espaciado según alcance y tope de flechas
+ // cercanas para orientarse en primera persona sin saturar la planta.
+ {const spacing=Math.max(22,Math.min(42,PROFE.range*.32)),cands=[];
+  for(const sg of plantSegs){const r=sg.r;if(sg.L<12)continue;
+   const total=(r.lf||0)+(r.lb||0);if(!total&&!r.roundabout)continue;
+   const nx=-sg.uz,nz=sg.ux;let lanes;
+   if(r.roundabout){const offs=r.rbLanes===2?[-r.rbPaintW/4,r.rbPaintW/4]:[0];
+    lanes=offs.map(off=>({off,dir:1}));}
+   else{const laneW=Math.min(Math.max(r.lane_w||3,3),r.w/total),carW=total*laneW;
+    lanes=Array.from({length:total},(_,k)=>({off:-carW/2+(k+.5)*laneW,
+     dir:k>=(r.lb||0)?1:-1}));}
+   const alpha=r.c==='service'?.4:r.c==='living_street'?.62:.92;
+   for(let d=sg.L<spacing?sg.L/2:spacing/2;d<sg.L-3;d+=spacing){
+    if(sg.L>20&&(d<6||d>sg.L-6))continue;
+    for(const ln of lanes){
+     const wx=sg.a[0]+sg.ux*d+nx*ln.off,wz=sg.a[1]+sg.uz*d+nz*ln.off;
+     const[x,y]=X(wx,wz);
+     if(x<8||x>plantW-8||y<10||y>H-10)continue;
+     if(Math.hypot(x-cx,y-cy)<36)continue; // no tapar el coche
+     const dx=sg.ux*ln.dir,dz=sg.uz*ln.dir;
+     cands.push({x,y,alpha,d2:(wx-P.x)**2+(wz-P.z)**2,
+      sx:dx*rx+dz*rz,sy:-(dx*fx+dz*fz)});}}}
+  cands.sort((a,b)=>a.d2-b.d2);
+  const len=Math.max(10,Math.min(15,3.4*scale)),wid=len*.62;
+  for(const a of cands.slice(0,110)){
+   const px=-a.sy,py=a.sx;
+   c.beginPath();
+   c.moveTo(a.x+a.sx*len/2,a.y+a.sy*len/2);
+   c.lineTo(a.x-a.sx*len/2+px*wid/2,a.y-a.sy*len/2+py*wid/2);
+   c.lineTo(a.x-a.sx*len/6,a.y-a.sy*len/6);
+   c.lineTo(a.x-a.sx*len/2-px*wid/2,a.y-a.sy*len/2-py*wid/2);
+   c.closePath();
+   c.fillStyle='rgba(255,255,255,'+a.alpha+')';c.fill();
+   c.strokeStyle='rgba(7,19,28,.75)';c.lineWidth=1.2;c.stroke();}
+  window.__citiPlantArrows=Math.min(110,cands.length);
+  c.fillStyle='rgba(191,232,216,.85)';c.font='bold 15px system-ui';c.textAlign='left';
+  c.fillText('➤ sentido',10,H-10);}
  // tráfico del simulacro si está activo
  if(typeof traffic!=='undefined')for(const t of traffic){if(!t.g.visible)continue;
   const[x,y]=X(CX+Math.cos(t.theta)*t.r,CZ+Math.sin(t.theta)*t.r);
