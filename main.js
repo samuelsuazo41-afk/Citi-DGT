@@ -39,6 +39,30 @@ for(const [id,x,w,h] of [['left',-.68,.34,.15],['center',0,.58,.17],['right',.68
  const quad=new THREE.Mesh(new THREE.PlaneGeometry(w,h),
   new THREE.MeshBasicMaterial({map:mirrorSys.find(m=>m.id===id).rt.texture,depthTest:false}));
  quad.position.set(x,.60,0); mirrorOverlay.add(quad);}
+// ===== Computadora Profe DGT (v4.6, fase inicial) =====
+// Capa semántica sobre el mapa ya dibujado: localización vía/carril/
+// límite, registro consultable de señales y sensores virtuales 360°
+// (verdad del mapa, no visión por computador). La planta tipo Tesla y
+// la voz con subtítulos leen de aquí; puntuar en serio vendrá después
+// y nunca por dato inferido como si fuera inventario real.
+const PROFE={on:true,voice:true,ready:false,loc:null,near:[],signal:null,
+ msg:'Computadora activada. Sensores 360° en vivo.',key:'boot',lastSpeak:0,
+ lastUpdate:0,paused:false,range:90,score:0,asked:0,question:null,spokenOnce:false};
+let roadSegs=[],roadGrid=new Map(),signRegistry=[],signGrid=new Map();
+const SIGN_NAMES={'R-1':'Ceda el paso','R-2':'STOP','R-101':'Entrada prohibida','R-301':'Velocidad máxima','R-302':'Giro a la izquierda prohibido','R-303':'Giro a la derecha prohibido','R-305':'Adelantamiento prohibido','R-307':'Parada y estacionamiento prohibidos','R-308':'Estacionamiento prohibido','R-309':'Zona de estacionamiento limitado','R-400':'Sentido obligatorio','R-402':'Intersección de sentido giratorio','R-403':'Únicas direcciones permitidas','P-1':'Intersección con prioridad','P-2':'Intersección con prioridad a la derecha','P-3':'Semáforos','P-4':'Intersección con circulación giratoria','P-20a':'Paso para peatones','P-25':'Circulación en los dos sentidos','S-13':'Paso para peatones','S-15a':'Calle sin salida','S-17':'Estacionamiento','S-19':'Parada de autobús','S-47':'Calle residencial','S-51a':'Carril reservado a autobuses','R-407a':'Vía reservada a ciclos','R-3':'Calzada con prioridad','R-4':'Fin de calzada con prioridad','R-401b':'Paso obligatorio','P-13':'Curva peligrosa','P-14':'Curvas peligrosas','P-15':'Resalto','P-15a':'Badén','P-15b':'Resalto','P-16':'Pendiente','P-17':'Estrechamiento','P-19':'Pavimento deslizante','P-20c':'Peatones','P-22a':'Ciclistas','P-22b':'Ciclistas','P-26':'Desprendimientos','P-27':'Muelle','P-31':'Congestión','P-32':'Obstrucción en la calzada','P-33':'Visibilidad reducida','S-11':'Sentido único','S-200':'Preseñalización de glorieta','S-203':'Carriles en glorieta','S-800':'Panel complementario'};
+function gridAdd(grid,x,z,item,cell=50){const k=Math.floor(x/cell)+','+Math.floor(z/cell);
+ if(!grid.has(k))grid.set(k,[]);grid.get(k).push(item);}
+function buildRoadIndex(data){roadSegs=[];roadGrid=new Map();
+ for(const r of data.roads)for(let i=0;i<r.pts.length-1;i++){
+  const a=r.pts[i],b=r.pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<.5)continue;
+  const sg={r,a,b,ux:(b[0]-a[0])/L,uz:(b[1]-a[1])/L,L};roadSegs.push(sg);
+  for(let gx=Math.floor((Math.min(a[0],b[0])-30)/50);gx<=Math.floor((Math.max(a[0],b[0])+30)/50);gx++)
+   for(let gz=Math.floor((Math.min(a[1],b[1])-30)/50);gz<=Math.floor((Math.max(a[1],b[1])+30)/50);gz++)
+    gridAdd(roadGrid,gx*50+25,gz*50+25,sg);}
+ window.__citiProfe={roadSegs:roadSegs.length,signs:signRegistry.length};}
+function buildSignGrid(){signGrid=new Map();
+ for(const it of signRegistry)gridAdd(signGrid,it.x,it.z,it);
+ if(window.__citiProfe)window.__citiProfe.signs=signRegistry.length;}
 const signMats=[]; const signMat=m=>{m.userData.base=m.color.clone();m.color.copy(m.userData.base).multiplyScalar(1.12);signMats.push(m);return m;};
 let relief=null; const buildingPolys=[]; const bGrid=new Map();
 function groundY(x,z){ // metros locales -> altura visual en unidades
@@ -1699,6 +1723,7 @@ async function init(){
     k==='curve'?String(it.v).split('-').slice(0,2).join('-'):
     k==='slope'?String(it.v).split('-').slice(0,2).join('-'):codeOf[k];}
   const allItems=Object.values(items).flat();
+  signRegistry=allItems;buildSignGrid(); // registro semántico Profe: código/posición/cara consultables
   const codeCounts={};for(const it of allItems)codeCounts[it.code]=(codeCounts[it.code]||0)+1;
   const poles=[];
   for(const it of[...allItems].sort((a,b)=>(a.prio??4)-(b.prio??4))){
@@ -2270,8 +2295,9 @@ async function init(){
     pedLamp.setMatrixAt(i*2+k,m);pedLamp.setColorAt(i*2+k,new THREE.Color(0x331111));});});
   layers.semaforos.add(pole,head,lamp,stopMesh,pedPole,pedHead,pedLamp);
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
+ buildRoadIndex(data); // índice semántico Profe sobre la geometría final
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
@@ -2400,6 +2426,8 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,teacherDra
  // Banda decorativa continua + luz ambiental fina bajo ella
  rounded(interior,1.24,.035,.025,.015,satin,0,.845,.455);
  box(interior,1.20,.012,.012,accent,0,.818,.452);
+ for(const sx of[-1,1]){const tw=new THREE.Mesh(new THREE.CylinderGeometry(M(.035),M(.035),M(.018),14),trim);
+  tw.rotation.x=Math.PI/2.6;tw.position.set(sx*M(.62),M(.985),M(.52));interior.add(tw);} // tweeters tablero
  // Salidas de aire finas a ambos lados y en el centro bajo la pantalla
  for(const dx of[-.58,-.40,.44,.62]){rounded(interior,.15,.045,.03,.02,trim,dx,.90,.455);
   box(interior,.13,.010,.012,satin,dx,.90,.438);}
@@ -2424,19 +2452,15 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,teacherDra
   const c=cv.getContext('2d');
   const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
   teacherDraw=(kmh,gear)=>{
+   if(PROFE.ready&&typeof drawProfeCanvas==='function'){drawProfeCanvas(c,640,384,kmh,gear);tex.needsUpdate=true;return;}
    c.fillStyle='#06251f';c.fillRect(0,0,640,384);
    c.fillStyle='#0d4d3f';c.fillRect(0,0,640,72);
    c.fillStyle='#ffcc00';c.font='bold 42px system-ui';c.textAlign='left';
    c.fillText('🎓 PROFE DGT',28,50);
-   c.fillStyle='#fff';c.beginPath();c.arc(108,196,72,0,7);c.fill();
-   c.strokeStyle='#e30613';c.lineWidth=20;c.beginPath();c.arc(108,196,63,0,7);c.stroke();
-   c.fillStyle='#111';c.font='bold 64px system-ui';c.textAlign='center';
-   c.fillText('30',108,220);
-   c.fillStyle='#fff';c.textAlign='left';c.font='bold 40px system-ui';
-   c.fillText('Observa la señal',216,150);
-   c.font='33px system-ui';c.fillStyle='#bfe8d8';
-   c.fillText('Espejos → intermitente',216,202);
-   c.fillText('→ posición → velocidad',216,250);
+   c.fillStyle='#fff';c.font='bold 38px system-ui';
+   c.fillText('Sensores 360°',28,160);
+   c.font='32px system-ui';c.fillStyle='#bfe8d8';
+   c.fillText('Localizando vía y carril…',28,220);
    c.fillStyle='#ffcc00';c.font='bold 46px system-ui';
    c.fillText(Math.round(Math.abs(kmh))+' km/h · '+gear,28,348);
    tex.needsUpdate=true;};
@@ -2468,7 +2492,14 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,teacherDra
   rounded(interior,.07,.34,1.30,.05,soft,sx*.82,.72,.02); // panel de puerta
   rounded(interior,.10,.07,.72,.035,dark,sx*.79,.78,-.05); // apoyabrazos
   box(interior,.025,.025,.30,satin,sx*.755,.90,.18); // tirador
-  box(interior,.015,.012,.95,accent,sx*.775,.665,.02);} // luz ambiental puerta
+  box(interior,.015,.012,.95,accent,sx*.775,.665,.02); // luz ambiental puerta
+  // Speaker de puerta (rejilla visible): la voz de la Profe sale de aquí
+  const spk=new THREE.Mesh(new THREE.CylinderGeometry(M(.105),M(.105),M(.025),20),trim);
+  spk.rotation.z=Math.PI/2;spk.position.set(sx*M(.775),M(.60),M(.34));interior.add(spk);
+  const spkRing=new THREE.Mesh(new THREE.TorusGeometry(M(.082),M(.012),8,24),accent);
+  spkRing.rotation.y=Math.PI/2;spkRing.position.set(sx*M(.76),M(.60),M(.34));interior.add(spkRing);
+  const spkCone=new THREE.Mesh(new THREE.CylinderGeometry(M(.045),M(.065),M(.02),16),dark);
+  spkCone.rotation.z=Math.PI/2;spkCone.position.set(sx*M(.755),M(.60),M(.34));interior.add(spkCone);}
  box(interior,1.45,.16,.48,seatM,0,.50,-.92);
  box(interior,1.45,.55,.14,seatM,0,.82,-1.12,.10);
  // Volante a la IZQUIERDA (España): el morro va a +z, así que el lado
@@ -2766,13 +2797,210 @@ function stepSim(dt){
   document.getElementById('sim').innerHTML='<b>'+(pts===4?'✅ APTO':'⚠️ NO APTO')+' · '+pts+'/4</b><br>'+rows.map(r=>(r[1]?'✅ ':'❌ ')+r[0]).join('<br>')+'<br><small>Toca 🎯 Simulacro para repetir.</small>';}
 }
 
+// ===== Computadora Profe: localización, sensores, planta, voz =====
+function signalStateAt(cl,phase,now){const t=(now/1000+cl.offset)%60;
+ if(phase===0)return t<25?'G':t<28?'A':'R';
+ return (t>=30&&t<55)?'G':(t>=55&&t<58)?'A':'R';}
+function locateCar(){
+ if(!roadSegs.length)return null;
+ const fx=Math.sin(P.yaw),fz=Math.cos(P.yaw);
+ let best=null,bs=1e9;
+ for(const sg of roadGrid.get(Math.floor(P.x/50)+','+Math.floor(P.z/50))||[]){
+  const dx=sg.b[0]-sg.a[0],dz=sg.b[1]-sg.a[1],L2=dx*dx+dz*dz||1;
+  let t=((P.x-sg.a[0])*dx+(P.z-sg.a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));
+  const qx=sg.a[0]+dx*t,qz=sg.a[1]+dz*t,d=Math.hypot(P.x-qx,P.z-qz);
+  const align=Math.abs(fx*sg.ux+fz*sg.uz);
+  const score=d+(1-align)*5+(d>sg.r.w/2+2?8:0);
+  if(score<bs){bs=score;best={sg,qx,qz,t,d,align};}}
+ if(!best)return null;
+ const r=best.sg.r,dot=fx*best.sg.ux+fz*best.sg.uz,fwd=dot>=0;
+ const nx=-best.sg.uz,nz=best.sg.ux; // derecha del sentido de la vía
+ const lat=(P.x-best.qx)*nx+(P.z-best.qz)*nz;
+ const lanesTotal=Math.max(1,(r.lf||0)+(r.lb||0));
+ const laneW=r.rbPaintW?r.rbPaintW/Math.max(1,r.rbLanes||1):Math.max(2.6,Math.min(3.6,r.w/lanesTotal));
+ let legal=r.roundabout?(r.rbLanes||r.lf||1):(fwd?(r.lf||0):(r.lb||0));
+ const sideLat=fwd?lat:-lat; // >0 = lado derecho de mi marcha
+ let lane=null,wrong=false;
+ if(r.roundabout){lane=Math.max(1,Math.min(legal,Math.floor(Math.max(0,r.w/2-Math.abs(lat))/laneW)+1));}
+ else if(!legal||sideLat<-0.4)wrong=true;
+ else lane=Math.max(1,Math.min(legal,Math.floor(Math.max(0,sideLat)/laneW)+1));
+ const limit=r.maxspeed||(r.c==='living_street'?20:['secondary','tertiary'].includes(r.c)?50:30);
+ return {road:r,name:r.n||'vía sin nombre',cls:r.c,dist:best.d,lat,sideLat,fwd,
+  legal,lane,laneW,limit,limitSrc:r.maxspeed?'OSM':'inferido',conf:r.conf||'inferido',
+  roundabout:!!r.roundabout,wrong,onRoad:best.d<=r.w/2+1.5,ux:best.sg.ux,uz:best.sg.uz};}
+function nearbySigns(){
+ const fx=Math.sin(P.yaw),fz=Math.cos(P.yaw),out=[],seen=new Set();
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
+  for(const it of signGrid.get((Math.floor(P.x/50)+i)+','+(Math.floor(P.z/50)+j))||[]){
+   if(seen.has(it))continue;seen.add(it);
+   const dx=it.x-P.x,dz=it.z-P.z,ahead=dx*fx+dz*fz,d=Math.hypot(dx,dz);
+   if(d>80||ahead<-6)continue;
+   const facing=(it.fx||0)*fx+(it.fz||0)*fz; // cara hacia mí ≈ -1
+   if(facing>-0.25&&ahead>8)continue;
+   out.push({it,code:it.code||'—',name:SIGN_NAMES[it.code]||it.code||'Señal',d,ahead});}
+ return out.sort((a,b)=>a.ahead-b.ahead).slice(0,8);}
+function nearbySignal(now){
+ if(!signalSys)return null;
+ const fx=Math.sin(P.yaw),fz=Math.cos(P.yaw);let best=null;
+ for(const it of signalSys.items){
+  const dx=it.stopX-P.x,dz=it.stopZ-P.z,ahead=dx*fx+dz*fz,d=Math.hypot(dx,dz);
+  const align=fx*it.hx+fz*it.hz;
+  if(ahead<-3||d>90||align<0.65)continue;
+  if(!best||ahead<best.ahead)best={it,ahead,d,state:signalStateAt(it.cl,it.phase,now)};}
+ return best;}
+function profeSpeak(text,force=false){
+ const sub=document.getElementById('profeSub');
+ if(sub)sub.innerHTML='<b>🎓 Profe DGT:</b> '+text;
+ if(!PROFE.voice||!('speechSynthesis' in window))return;
+ const now=performance.now();
+ if(!force&&(!PROFE.spokenOnce||now-PROFE.lastSpeak<6000))return;
+ try{speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text.replace(/[🎓⏸❓🔊]/g,''));
+  u.lang='es-ES';u.rate=1.02;u.pitch=1;
+  const v=speechSynthesis.getVoices().find(v=>/^es([-_]|$)/i.test(v.lang));
+  if(v)u.voice=v;
+  speechSynthesis.speak(u);PROFE.lastSpeak=now;PROFE.spokenOnce=true;}catch(e){}}
+function profeMessage(now){
+ const loc=PROFE.loc,kmh=Math.abs(P.v)*3.6,sig=PROFE.signal,near=PROFE.near;
+ if(PROFE.paused)return['Pausa-flash: mira la planta. ¿Qué ves alrededor que no veías en primera persona?','pause'];
+ if(!loc)return['Localizando vía y carril…','loc'];
+ if(!loc.onRoad&&loc.dist>loc.road.w/2+2)return['Fuera de la calzada, cerca de '+loc.name+'. Vuelve a un carril para practicar.','offroad'];
+ if(loc.wrong&&loc.onRoad&&kmh>3)return['Ojo: vas en sentido contrario o por el lado que no toca en '+loc.name+'.','wrong'];
+ if(sig&&sig.ahead<38&&sig.state==='R')return['Semáforo en rojo delante. Detente antes de la línea.','red'];
+ if(sig&&sig.ahead<30&&sig.state==='A')return['Ámbar delante: detente si puedes hacerlo con seguridad.','amber'];
+ const urgent=near.find(s=>s.ahead>2&&s.ahead<38&&['R-2','R-1','R-101'].includes(s.code));
+ if(urgent)return[urgent.name+' a '+Math.max(1,Math.round(urgent.ahead))+' metros. '+(urgent.code==='R-2'?'Detención obligatoria.':'Cede y comprueba ambos lados.'),'sign'+urgent.code];
+ if(kmh>loc.limit+6)return['Vas a '+Math.round(kmh)+'. Aquí el límite es '+loc.limit+'. Suaviza.','speed'];
+ if(loc.roundabout)return['En glorieta: exterior antes de salir e intermitente derecho. Salida pasada, otra vuelta.','rb'];
+ const cw=near.find(s=>s.ahead>4&&s.ahead<32&&['S-13','P-20a'].includes(s.code));
+ if(cw)return['Paso de peatones delante. Busca peatón oculto y reduce.','cross'];
+ const nxt=near.find(s=>s.ahead>6);
+ if(nxt)return['En '+loc.name+', carril '+(loc.lane||'—')+' de '+(loc.legal||'—')+', límite '+loc.limit+'. Delante: '+nxt.code+' '+nxt.name+'.','next'+nxt.code];
+ return['En '+loc.name+', carril '+(loc.lane||'—')+' de '+(loc.legal||'—')+', límite '+loc.limit+'. Rutina: espejos, intermitente, posición, velocidad.','cruise'];}
+function wrapText(c,text,x,y,maxW,lh,maxLines=3){
+ const words=String(text).split(/\s+/);let line='',lines=0;
+ for(const w of words){const test=line?line+' '+w:w;
+  if(c.measureText(test).width>maxW&&line){c.fillText(line,x,y);y+=lh;lines++;line=w;if(lines>=maxLines-1)break;}
+  else line=test;}
+ if(line&&lines<maxLines)c.fillText(line,x,y);return y+lh;}
+function drawProfeCanvas(c,W,H,kmh,gear){
+ const loc=PROFE.loc,fx=Math.sin(P.yaw),fz=Math.cos(P.yaw),rx=-fz,rz=fx;
+ const cx=W*0.36,cy=H*0.66,scale=H/PROFE.range;
+ const X=(x,z)=>{const dx=x-P.x,dz=z-P.z;return[cx+(dx*rx+dz*rz)*scale,cy-(dx*fx+dz*fz)*scale];};
+ c.fillStyle='#07131c';c.fillRect(0,0,W,H);
+ c.fillStyle='#0b2233';c.fillRect(0,0,W*0.70,H);
+ // cono de visión + anillos de sensor
+ c.fillStyle='rgba(24,200,185,.13)';c.beginPath();c.moveTo(cx,cy);
+ c.lineTo(cx-W*0.30,cy-H*0.62);c.lineTo(cx+W*0.30,cy-H*0.62);c.closePath();c.fill();
+ c.strokeStyle='rgba(24,200,185,.35)';c.lineWidth=2;
+ for(const rr of[18,36,54]){c.beginPath();c.arc(cx,cy,rr*scale,0,7);c.stroke();}
+ // calles cercanas en planta (verdad del mapa)
+ const seen=new Set();
+ for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)
+  for(const sg of roadGrid.get((Math.floor(P.x/50)+i)+','+(Math.floor(P.z/50)+j))||[]){
+   if(seen.has(sg))continue;seen.add(sg);
+   const[a,b]=[X(sg.a[0],sg.a[1]),X(sg.b[0],sg.b[1])];
+   c.strokeStyle='#3d4a55';c.lineWidth=Math.max(3,sg.r.w*scale);c.lineCap='round';
+   c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke();
+   c.strokeStyle='rgba(255,255,255,.55)';c.lineWidth=1.4;c.setLineDash([7,7]);
+   c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke();c.setLineDash([]);}
+ // tráfico del simulacro si está activo
+ if(typeof traffic!=='undefined')for(const t of traffic){if(!t.g.visible)continue;
+  const[x,y]=X(CX+Math.cos(t.theta)*t.r,CZ+Math.sin(t.theta)*t.r);
+  if(x<0||x>W*0.70||y<0||y>H)continue;
+  c.fillStyle='#ffb300';c.beginPath();c.arc(x,y,7,0,7);c.fill();}
+ // señales próximas
+ c.font='bold 17px system-ui';c.textAlign='left';
+ for(const s of PROFE.near.slice(0,5)){const[x,y]=X(s.it.x,s.it.z);
+  if(x<4||x>W*0.70-8||y<14||y>H-6)continue;
+  c.fillStyle='#e30613';c.beginPath();c.arc(x,y,8,0,7);c.fill();
+  c.fillStyle='#fff';c.fillText(s.code,x+11,y+6);}
+ // semáforo próximo
+ if(PROFE.signal){const[x,y]=X(PROFE.signal.it.stopX,PROFE.signal.it.stopZ);
+  if(x>0&&x<W*0.70&&y>0&&y<H){c.fillStyle=PROFE.signal.state==='R'?'#ff3b30':PROFE.signal.state==='A'?'#ffb300':'#2ee66b';
+   c.beginPath();c.arc(x,y,10,0,7);c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke();}}
+ // coche centrado, morro arriba
+ c.save();c.translate(cx,cy);
+ c.fillStyle='#d92323';c.beginPath();c.roundRect(-13,-30,26,60,9);c.fill();
+ c.fillStyle='#22303a';c.beginPath();c.roundRect(-10,-16,20,28,6);c.fill();
+ c.fillStyle='#ffcc00';c.fillRect(-11,-33,6,5);c.fillRect(5,-33,6,5);c.restore();
+ // panel derecho: límite, vía, carril, mensaje
+ const px=W*0.72;
+ c.fillStyle='#0d4d3f';c.fillRect(px-8,0,W-px+8,58);
+ c.fillStyle='#ffcc00';c.font='bold 30px system-ui';c.fillText('🎓 PROFE',px,40);
+ if(loc){c.fillStyle='#fff';c.beginPath();c.arc(px+42,122,40,0,7);c.fill();
+  c.strokeStyle='#e30613';c.lineWidth=11;c.beginPath();c.arc(px+42,122,34,0,7);c.stroke();
+  c.fillStyle='#111';c.font='bold 38px system-ui';c.textAlign='center';c.fillText(loc.limit,px+42,136);c.textAlign='left';
+  c.fillStyle='#fff';c.font='bold 25px system-ui';
+  wrapText(c,loc.name,px+96,104,W-px-104,29,2);
+  c.font='23px system-ui';c.fillStyle='#bfe8d8';
+  c.fillText('Carril '+(loc.lane||'—')+'/'+(loc.legal||'—')+(loc.wrong?' ⚠️':''),px+96,164);
+  c.fillText(loc.limitSrc==='OSM'?'límite OSM':'límite inferido',px+96,194);}
+ c.fillStyle='#fff';c.font='25px system-ui';
+ wrapText(c,PROFE.msg,px,238,W-px-14,31,4);
+ c.fillStyle='#ffcc00';c.font='bold 34px system-ui';
+ c.fillText(Math.round(Math.abs(kmh))+' km/h · '+gear,px,H-22);
+ if(PROFE.asked){c.fillStyle='#bfe8d8';c.font='22px system-ui';
+  c.fillText('Test '+PROFE.score+'/'+PROFE.asked,px,H-62);}}
+function stepProfe(now){
+ if(!PROFE.on||now-PROFE.lastUpdate<200)return;PROFE.lastUpdate=now;
+ PROFE.loc=locateCar();PROFE.near=nearbySigns();PROFE.signal=nearbySignal(now);
+ const[msg,key]=profeMessage(now);
+ if(msg!==PROFE.msg){PROFE.msg=msg;
+  const important=['wrong','red','amber','speed','cross'].includes(key)||key.startsWith('sign');
+  profeSpeak(msg,important&&key!==PROFE.key);}
+ PROFE.key=key;
+ const cv=document.getElementById('profeCanvas');
+ if(cv)drawProfeCanvas(cv.getContext('2d'),cv.width,cv.height,P.v*3.6,gearSel);
+ if(teacherDraw&&now-teacherLast>500){teacherLast=now;teacherDraw(P.v*3.6,gearSel);}}
+function profeQuestion(){
+ const loc=PROFE.loc,near=PROFE.near.find(s=>SIGN_NAMES[s.code]);
+ let q,opts,ok;
+ if(near&&Math.random()<0.6){q='¿Qué significa '+near.code+'?';ok=near.name;
+  const pool=Object.values(SIGN_NAMES).filter(v=>v!==ok);
+  opts=[ok,pool[Math.floor(Math.random()*pool.length)],pool[Math.floor(Math.random()*pool.length)]];}
+ else{const lim=loc?loc.limit:30;q='¿Cuál es el límite aquí?';ok=lim+' km/h';
+  opts=[ok,(lim===30?50:30)+' km/h',(lim===20?30:20)+' km/h'];}
+ opts=[...new Set(opts)];while(opts.length<3)opts.push('Sin límite');
+ opts.sort(()=>Math.random()-0.5);
+ PROFE.question={q,ok};
+ const box=document.getElementById('profeQuiz');box.innerHTML='';box.classList.add('on');
+ profeSpeak('Pregunta. '+q,true);
+ opts.forEach((o,i)=>{const b=document.createElement('button');
+  b.textContent='ABC'[i]+') '+o;
+  b.onclick=()=>{PROFE.asked++;const good=o===ok;if(good)PROFE.score++;
+   box.classList.remove('on');
+   profeSpeak(good?'Correcto. '+ok+'.':'No. Era: '+ok+'.',true);};
+  box.appendChild(b);});}
+{const panel=document.getElementById('profe'),btn=document.getElementById('vProfe');
+ btn.onclick=()=>{PROFE.on=!PROFE.on;panel.classList.toggle('on',PROFE.on);
+  btn.classList.toggle('on',PROFE.on);
+  if(PROFE.on)profeSpeak(PROFE.msg,true);else if('speechSynthesis' in window)speechSynthesis.cancel();};
+ const vb=document.getElementById('profeVoice');
+ vb.onclick=()=>{PROFE.voice=!PROFE.voice;vb.textContent=PROFE.voice?'🔊 Voz':'🔇 Voz';
+  vb.classList.toggle('on',PROFE.voice);
+  if(PROFE.voice)profeSpeak('Voz activada. '+PROFE.msg,true);
+  else if('speechSynthesis' in window)speechSynthesis.cancel();};
+ vb.classList.add('on');
+ document.getElementById('profeRepeat').onclick=()=>profeSpeak(PROFE.msg,true);
+ document.getElementById('profeAsk').onclick=profeQuestion;
+ const pb=document.getElementById('profePause');
+ pb.onclick=()=>{PROFE.paused=!PROFE.paused;
+  pb.textContent=PROFE.paused?'▶ Seguir':'⏸ Pausa-flash';
+  pb.classList.toggle('on',PROFE.paused);
+  const[msg]=profeMessage(performance.now());PROFE.msg=msg;profeSpeak(msg,true);};
+ document.getElementById('profeCanvas').onclick=()=>{
+  PROFE.range=PROFE.range===90?60:PROFE.range===60?130:90;
+  profeSpeak('Alcance de sensores: '+Math.round(PROFE.range*0.75)+' metros.',true);};}
+PROFE.ready=true;
+window.__citiProfeState=PROFE;
+
+
 // Ciclo 60 s: verde 25 + ámbar 3 + todo rojo 2 por fase, desfase ola verde
 function stepSignals(now){
  if(!signalSys)return;const tick=Math.floor(now/200);
  if(tick===signalSys.last)return;signalSys.last=tick;
- const state=(cl,phase)=>{const t=(now/1000+cl.offset)%60;
-  if(phase===0)return t<25?'G':t<28?'A':'R';
-  return (t>=30&&t<55)?'G':(t>=55&&t<58)?'A':'R';};
+ const state=(cl,phase)=>signalStateAt(cl,phase,now);
  const ON={R:new THREE.Color(0xff3b30),A:new THREE.Color(0xffb300),G:new THREE.Color(0x2ee66b)};
  const OFF=[new THREE.Color(0x331111),new THREE.Color(0x332211),new THREE.Color(0x113311)];
  signalSys.items.forEach((it,i)=>{const st=state(it.cl,it.phase);
@@ -2808,5 +3036,5 @@ function renderMirrors(){
  car.visible=false; // el propio coche no tapa el reflejo; tráfico sí se ve
  renderer.setRenderTarget(m.rt); renderer.render(scene,m.cam);
  renderer.setRenderTarget(null); car.visible=true;}
-renderer.setAnimationLoop(()=>{const now=performance.now(),dt=Math.min(.05,(now-lastT)/1000);lastT=now;stepCar(dt);stepSim(dt);stepSignals(now);if(teacherDraw&&now-teacherLast>500){teacherLast=now;teacherDraw(P.v*3.6,gearSel);}if(!driving&&!firstPerson)controls.update();renderMirrors();renderer.render(scene,camera);
+renderer.setAnimationLoop(()=>{const now=performance.now(),dt=Math.min(.05,(now-lastT)/1000);lastT=now;const dtDrive=PROFE.paused?0:dt;stepCar(dtDrive);stepSim(dtDrive);stepSignals(now);stepProfe(now);if(!driving&&!firstPerson)controls.update();renderMirrors();renderer.render(scene,camera);
  if(firstPerson){renderer.autoClear=false;renderer.clearDepth();renderer.render(mirrorOverlay,mirrorOverlayCam);renderer.autoClear=true;}});

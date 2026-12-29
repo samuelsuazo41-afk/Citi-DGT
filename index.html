@@ -91,6 +91,22 @@ button.on{background:var(--acc);color:#1a1600;border-color:var(--acc);font-weigh
 #indicators button{width:34px;height:28px}
 }
 
+#profe{position:fixed;z-index:8;right:calc(var(--sar) + 10px);top:calc(var(--sat) + 64px);width:min(350px,calc(100vw - 20px));padding:8px;display:none}
+#profe.on{display:block}
+#profeCanvas{width:100%;height:auto;display:block;border-radius:10px;background:#07131c;touch-action:manipulation}
+#profeSub{min-height:34px;padding:6px 4px 2px;font-size:13px;line-height:1.3;color:#fff}
+#profeSub b{color:var(--acc)}
+#profeBtns{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
+#profeBtns button{flex:1;padding:6px 4px;font-size:12px;white-space:nowrap}
+#profeQuiz{display:none;gap:5px;margin-top:6px}
+#profeQuiz.on{display:grid}
+#profeQuiz button{text-align:left;border-radius:10px;white-space:normal}
+@media(max-width:720px),(max-height:520px){
+#profe{right:calc(var(--sar) + 5px);top:calc(var(--sat) + 100px);width:min(238px,58vw);padding:5px;border-radius:11px}
+#profeSub{min-height:28px;font-size:11px;padding:4px 2px 1px}
+#profeBtns button{font-size:10.5px;padding:5px 2px}
+#profeQuiz button{font-size:11px;padding:5px 7px}
+}
 #viewAdjust{position:fixed;z-index:7;left:calc(var(--sal) + 10px);bottom:calc(var(--sab) + 210px);width:132px;padding:8px 10px;display:none;font-size:11px}
 #viewAdjust.on{display:block}
 #viewAdjust label{display:block;margin:5px 0 2px;color:var(--mut)}
@@ -114,7 +130,7 @@ button.on{background:var(--acc);color:#1a1600;border-color:var(--acc);font-weigh
   <button id="vIso">Isométrica</button>
   <button id="vTop">Planta</button>
   <button id="vNight">Noche</button>
-  <button id="vCity" class="on">🏙 Modo ciudad</button><button id="vDrive">🚗 Conducir</button><button id="vFirst">👁 Primera persona</button><button id="vSim">🎯 Simulacro</button>
+  <button id="vCity" class="on">🏙 Modo ciudad</button><button id="vDrive">🚗 Conducir</button><button id="vFirst">👁 Primera persona</button><button id="vSim">🎯 Simulacro</button><button id="vProfe" class="on">🎓 Profe</button>
 </nav>
 <details class="panel" id="layers" aria-label="Capas" open><summary><b>Capas</b></summary><div id="layerList"></div></details>
 <aside class="panel" id="info"><h2>Piloto Girona</h2><div>Calles, edificios y relieve reales. Grafo DGT en data/grafo.json.</div></aside>
@@ -132,6 +148,12 @@ button.on{background:var(--acc);color:#1a1600;border-color:var(--acc);font-weigh
 <input id="mirrorS" type="range" min="-20" max="20" step="1" value="0">
 <div class="look"><button id="lookL" aria-label="Mirar izquierda">◀</button><button id="lookC" aria-label="Mirar al frente">◎</button><button id="lookR" aria-label="Mirar derecha">▶</button></div>
 </div>
+<section id="profe" class="panel on" aria-label="Computadora Profe DGT">
+<canvas id="profeCanvas" width="640" height="430" title="Planta sensores 360: toca para cambiar alcance"></canvas>
+<div id="profeSub" aria-live="polite"><b>🎓 Profe DGT:</b> computadora activada. Sensores 360° y planta en vivo.</div>
+<div id="profeBtns"><button id="profeVoice">🔊 Voz</button><button id="profeRepeat">↻ Repetir</button><button id="profeAsk">❓ Pregunta</button><button id="profePause">⏸ Pausa-flash</button></div>
+<div id="profeQuiz"></div>
+</section>
 <div id="err" role="alert"></div>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 <script>if(innerWidth<=720||innerHeight<=520)document.getElementById('layers').open=false;</script>
