@@ -52,14 +52,103 @@ let roadSegs=[],roadGrid=new Map(),signRegistry=[],signGrid=new Map();
 const SIGN_NAMES={'R-1':'Ceda el paso','R-2':'STOP','R-101':'Entrada prohibida','R-301':'Velocidad máxima','R-302':'Giro a la izquierda prohibido','R-303':'Giro a la derecha prohibido','R-305':'Adelantamiento prohibido','R-307':'Parada y estacionamiento prohibidos','R-308':'Estacionamiento prohibido','R-309':'Zona de estacionamiento limitado','R-400':'Sentido obligatorio','R-402':'Intersección de sentido giratorio','R-403':'Únicas direcciones permitidas','P-1':'Intersección con prioridad','P-2':'Intersección con prioridad a la derecha','P-3':'Semáforos','P-4':'Intersección con circulación giratoria','P-20a':'Paso para peatones','P-25':'Circulación en los dos sentidos','S-13':'Paso para peatones','S-15a':'Calle sin salida','S-17':'Estacionamiento','S-19':'Parada de autobús','S-47':'Calle residencial','S-51a':'Carril reservado a autobuses','R-407a':'Vía reservada a ciclos','R-3':'Calzada con prioridad','R-4':'Fin de calzada con prioridad','R-401b':'Paso obligatorio','P-13':'Curva peligrosa','P-14':'Curvas peligrosas','P-15':'Resalto','P-15a':'Badén','P-15b':'Resalto','P-16':'Pendiente','P-17':'Estrechamiento','P-19':'Pavimento deslizante','P-20c':'Peatones','P-22a':'Ciclistas','P-22b':'Ciclistas','P-26':'Desprendimientos','P-27':'Muelle','P-31':'Congestión','P-32':'Obstrucción en la calzada','P-33':'Visibilidad reducida','S-11':'Sentido único','S-200':'Preseñalización de glorieta','S-203':'Carriles en glorieta','S-800':'Panel complementario'};
 function gridAdd(grid,x,z,item,cell=50){const k=Math.floor(x/cell)+','+Math.floor(z/cell);
  if(!grid.has(k))grid.set(k,[]);grid.get(k).push(item);}
+// Combos de giro por carril en la planta (v5.2), como las flechas
+// pintadas de la avenida: izquierda/recto/derecha según las salidas
+// LEGALES de cada cruce (sentidos lf/lb de la red), para saber en qué
+// carril ponerse y cuándo llega el giro. Dato OSM turn:lanes manda
+// donde existe; el resto es inferido de la red, igual que la vertical
+// derivada, y nunca se presenta como inventario real.
+// __TURN_COMBOS_START__
+function laneTurnMovements(n,moves){
+ const has=m=>moves.includes(m),out=Array.from({length:n},()=>[]);
+ if(has('T'))out.forEach(a=>a.push('T'));
+ if(has('L')&&has('R')&&!has('T')){
+  // Sin recto (cruce en T): mitad izquierda gira a la izquierda,
+  // mitad derecha a la derecha y el carril central, si lo hay, a ambas.
+  out.forEach((a,i)=>{if(i<(n-1)/2)a.push('L');
+   else if(i>(n-1)/2)a.push('R');else a.push('L','R');});
+ }else{
+  // Con recto, todos los carriles pueden seguir; el giro solo se
+  // anuncia desde su lado: izquierda desde el carril izquierdo y
+  // derecha desde el derecho (combo recto+giro, como en la avenida).
+  if(has('L')){if(has('T')||has('R'))out[0].push('L');
+   else out.forEach(a=>a.push('L'));}
+  if(has('R')){if(has('T')||has('L'))out[n-1].push('R');
+   else out.forEach(a=>a.push('R'));}}
+ return out.map(a=>['L','T','R'].filter(m=>a.includes(m)));}
+function parseTurnLanes(turn,n){
+ const parts=String(turn).split('|');if(parts.length!==n)return null;
+ const out=[];
+ for(const part of parts){const moves=[];
+  for(const tok of part.split(';')){
+   if(tok.includes('left'))moves.push('L');
+   else if(tok.includes('right'))moves.push('R');
+   else if(tok==='through'||tok==='none'||tok.startsWith('merge'))moves.push('T');
+   else return null;}
+  if(!moves.length)return null;
+  out.push(['L','T','R'].filter(m=>moves.includes(m)));}
+ return out;}
+function approachTurnInfo(sg,endB,nodes){
+ const r=sg.r;if(r.roundabout||r.c==='service'||sg.L<12)return null;
+ const node=endB?sg.b:sg.a,arms=nodes.get(node[0]+','+node[1])||[];
+ if(arms.some(a=>a.sg.r.roundabout))return null; // glorieta: manda el anillo
+ const n=endB?(r.lf||0):(r.lb||0);if(!n)return null;
+ // Cruce de verdad: al menos 3 brazos geométricos distintos. Una curva
+ // o la continuación de la misma calle (2 brazos) no lleva combo.
+ const dirs=[];
+ for(const a of arms)if(!dirs.some(d=>d[0]*a.out[0]+d[1]*a.out[1]>.966))dirs.push(a.out);
+ if(dirs.length<3)return null;
+ const hx=endB?sg.ux:-sg.ux,hz=endB?sg.uz:-sg.uz,exits=[];
+ for(const a of arms){if(a.sg===sg)continue;
+  const er=a.sg.r;if(er.roundabout||er.c==='service')continue;
+  if(!!er.bridge!==!!r.bridge)continue; // puente sobre calle: no es salida
+  if(!(a.atA?(er.lf||0)>0:(er.lb||0)>0))continue; // salida legal por sentido
+  if(exits.some(e=>e[0]*a.out[0]+e[1]*a.out[1]>.966))continue;
+  exits.push(a.out);}
+ const moves=[];
+ for(const e of exits){
+  const ang=Math.atan2(hx*e[1]-hz*e[0],hx*e[0]+hz*e[1])*180/Math.PI;
+  if(Math.abs(ang)>150)continue; // cambio de sentido: no se anuncia
+  const kind=Math.abs(ang)<=30?'T':(ang>30?'R':'L');
+  if(!moves.includes(kind))moves.push(kind);}
+ if(!moves.length)return null;
+ moves.sort((a,b)=>'LTR'.indexOf(a)-'LTR'.indexOf(b));
+ // turn:lanes OSM solo al final de la vía y en su sentido (lf).
+ let lanes=null,src='inferido';
+ if(endB&&r.turn&&sg.i===r.pts.length-2){
+  lanes=parseTurnLanes(r.turn,n);if(lanes)src='OSM';}
+ if(!lanes)lanes=laneTurnMovements(n,moves);
+ // Distancia del combo al centro del cruce: fuera de la caja del cruce
+ // transversal, como la pintura de la avenida antes de la línea.
+ let crossHalf=0;
+ for(const a of arms)if(a.sg!==sg)crossHalf=Math.max(crossHalf,a.sg.r.w/2);
+ const back=Math.min(Math.max(11,Math.min(18,crossHalf+8)),
+  Math.max(7,sg.L*.6));
+ return {node,heading:[hx,hz],lanes,moves,src,back};}
+// __TURN_COMBOS_END__
 function buildRoadIndex(data){roadSegs=[];roadGrid=new Map();
- for(const r of data.roads)for(let i=0;i<r.pts.length-1;i++){
+ data.roads.forEach((r,ri)=>{for(let i=0;i<r.pts.length-1;i++){
   const a=r.pts[i],b=r.pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<.5)continue;
-  const sg={r,a,b,ux:(b[0]-a[0])/L,uz:(b[1]-a[1])/L,L};roadSegs.push(sg);
+  const sg={r,ri,i,a,b,ux:(b[0]-a[0])/L,uz:(b[1]-a[1])/L,L};roadSegs.push(sg);
   for(let gx=Math.floor((Math.min(a[0],b[0])-30)/50);gx<=Math.floor((Math.max(a[0],b[0])+30)/50);gx++)
    for(let gz=Math.floor((Math.min(a[1],b[1])-30)/50);gz<=Math.floor((Math.max(a[1],b[1])+30)/50);gz++)
-    gridAdd(roadGrid,gx*50+25,gz*50+25,sg);}
- window.__citiProfe={roadSegs:roadSegs.length,signs:signRegistry.length};}
+    gridAdd(roadGrid,gx*50+25,gz*50+25,sg);}});
+ // Nodos de la red final -> combos de giro de cada acceso, precalculados
+ // una vez (la planta solo dibuja; no recalcula la red en cada frame).
+ const nodes=new Map();
+ for(const sg of roadSegs)for(const[pt,atA]of[[sg.a,true],[sg.b,false]]){
+  const k=pt[0]+','+pt[1];if(!nodes.has(k))nodes.set(k,[]);
+  nodes.get(k).push({sg,atA,out:atA?[sg.ux,sg.uz]:[-sg.ux,-sg.uz]});}
+ let turnApproaches=0,turnLanes=0;
+ for(const sg of roadSegs){
+  sg.turnA=approachTurnInfo(sg,false,nodes);
+  sg.turnB=approachTurnInfo(sg,true,nodes);
+  sg.rbA=(nodes.get(sg.a[0]+','+sg.a[1])||[]).some(a=>a.sg.r.roundabout);
+  sg.rbB=(nodes.get(sg.b[0]+','+sg.b[1])||[]).some(a=>a.sg.r.roundabout);
+  for(const info of[sg.turnA,sg.turnB])if(info){
+   turnApproaches++;turnLanes+=info.lanes.length;}}
+ window.__citiProfe={roadSegs:roadSegs.length,signs:signRegistry.length,
+  turnApproaches,turnLanes};}
 function buildSignGrid(){signGrid=new Map();
  for(const it of signRegistry)gridAdd(signGrid,it.x,it.z,it);
  if(window.__citiProfe)window.__citiProfe.signs=signRegistry.length;}
@@ -2297,7 +2386,7 @@ async function init(){
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  buildRoadIndex(data); // índice semántico Profe sobre la geometría final
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual) y flechitas de orientación por carril en la planta para orientarse en primera persona; paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual) flechitas de orientación por carril y combos de giro izquierda/recto/derecha por carril en la planta (próximo cruce en ámbar con distancia y movimientos de mi carril) para orientarse y saber cuándo girar en primera persona; paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
@@ -3039,6 +3128,38 @@ function stepCluster(now){
  if(!firstPerson||!clusterDraw||now-clusterLast<80)return;clusterLast=now;
  if(!PROFE.on&&now-clusterLocLast>500){clusterLocLast=now;PROFE.loc=locateCar();}
  clusterDraw(P.v*3.6,gearSel);}
+// Combo de giro en planta: flecha de carril con ramas izquierda/derecha
+// y punta recta según los movimientos permitidos, como la pintura de la
+// avenida pero legible en el mapa de la computadora.
+function drawTurnCombo(c,x,y,sx,sy,moves,size,color,alpha){
+ const fx=sx,fy=sy,rx=-fy,ry=fx; // derecha del conductor en pantalla
+ const P=(f,r)=>[x+fx*f+rx*r,y+fy*f+ry*r];
+ const paths=[],heads=[];
+ const shaftEnd=moves.includes('T')?size*.16:size*.02;
+ paths.push([P(-size/2,0),P(shaftEnd,0)]);
+ if(moves.includes('T'))heads.push({tip:P(size/2,0),dir:[fx,fy]});
+ for(const side of[-1,1]){
+  if(!moves.includes(side<0?'L':'R'))continue;
+  const tip=P(size*.26,side*size*.38);
+  let dx=fx*.30+rx*side*.95,dy=fy*.30+ry*side*.95;
+  const dl=Math.hypot(dx,dy)||1;dx/=dl;dy/=dl;
+  paths.push([P(-size*.10,0),P(size*.02,side*size*.22),
+   [tip[0]-dx*size*.24,tip[1]-dy*size*.24]]);
+  heads.push({tip,dir:[dx,dy]});}
+ c.save();c.globalAlpha=alpha;c.lineCap='round';c.lineJoin='round';
+ for(const[style,width]of[['#07131c',size*.17],[color,size*.105]]){
+  c.strokeStyle=style;c.lineWidth=width;
+  for(const path of paths){c.beginPath();c.moveTo(path[0][0],path[0][1]);
+   for(let i=1;i<path.length;i++)c.lineTo(path[i][0],path[i][1]);c.stroke();}}
+ for(const h of heads){
+  const px=-h.dir[1],py=h.dir[0],bx=h.tip[0]-h.dir[0]*size*.26,
+   by=h.tip[1]-h.dir[1]*size*.26;
+  c.beginPath();c.moveTo(h.tip[0],h.tip[1]);
+  c.lineTo(bx+px*size*.145,by+py*size*.145);
+  c.lineTo(bx-px*size*.145,by-py*size*.145);c.closePath();
+  c.fillStyle=color;c.fill();
+  c.strokeStyle='#07131c';c.lineWidth=1.4;c.stroke();}
+ c.restore();}
 function drawProfeCanvas(c,W,H,kmh,gear){
  const loc=PROFE.loc,fx=Math.sin(P.yaw),fz=Math.cos(P.yaw),rx=-fz,rz=fx;
  const plantW=W*0.42,cx=plantW*0.5,cy=H*0.68,scale=H/PROFE.range,k=H/384;
@@ -3060,6 +3181,68 @@ function drawProfeCanvas(c,W,H,kmh,gear){
    c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke();
    c.strokeStyle='rgba(255,255,255,.55)';c.lineWidth=1.4;c.setLineDash([7,7]);
    c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke();c.setLineDash([]);}
+ // Combos de giro por carril (v5.2) antes de cada cruce visible, como
+ // las flechas pintadas de la avenida: el carril derecho anuncia
+ // recto+derecha, el izquierdo izquierda+recto y el central recto (o
+ // lo que diga turn:lanes OSM). El próximo cruce en mi sentido va en
+ // ámbar, con mi carril rodeado y la distancia arriba: así se sabe
+ // cuándo girar y desde qué carril, sin salir de primera persona.
+ const comboApproaches=[];let nextCombo=null,rbAhead=null;
+ for(const sg of plantSegs){const r=sg.r;
+  if(r.roundabout||r.c==='service')continue;
+  const total=(r.lf||0)+(r.lb||0);if(!total)continue;
+  const laneW=Math.min(Math.max(r.lane_w||3,3),r.w/total),carW=total*laneW,
+   nx=-sg.uz,nz=sg.ux;
+  for(const endB of[true,false]){
+   const info=endB?sg.turnB:sg.turnA;
+   const hx=endB?sg.ux:-sg.ux,hz=endB?sg.uz:-sg.uz;
+   const node=endB?sg.b:sg.a;
+   const ndx=node[0]-P.x,ndz=node[1]-P.z;
+   const nodeAhead=ndx*fx+ndz*fz,align=hx*fx+hz*fz;
+   const latToLine=Math.abs(ndx*hz-ndz*hx);
+   const mine=align>.72&&nodeAhead>4&&nodeAhead<115&&
+    latToLine<Math.max(7,r.w/2+3);
+   if(!info){
+    if((endB?sg.rbB:sg.rbA)&&(endB?(r.lf||0):(r.lb||0))&&mine&&
+     (!rbAhead||nodeAhead<rbAhead.ahead))rbAhead={ahead:nodeAhead,node};
+    continue;}
+   const center=[node[0]-hx*info.back,node[1]-hz*info.back];
+   const glyphs=info.lanes.map((moves,j)=>{
+    // Carriles de izquierda a derecha en el sentido del acceso:
+    // lf crece hacia la derecha de la vía; lb, al revés.
+    const kk=endB?(r.lb||0)+j:(r.lb||0)-1-j;
+    const off=-carW/2+(kk+.5)*laneW;
+    const wx=center[0]+nx*off,wz=center[1]+nz*off;
+    const[x,y]=X(wx,wz);
+    return {x,y,wx,wz,moves,j,sx:hx*rx+hz*rz,sy:-(hx*fx+hz*fz),
+     d2:(wx-P.x)**2+(wz-P.z)**2,
+     visible:x>10&&x<plantW-10&&y>12&&y<H-12&&
+      Math.hypot(x-cx,y-cy)>=30};});
+   if(!glyphs.some(g=>g.visible)&&!mine)continue;
+   const ap={info,node,heading:[hx,hz],glyphs,align,nodeAhead,mine,
+    major:['secondary','tertiary'].includes(r.c),
+    d2:Math.min(...glyphs.map(g=>g.d2))};
+   comboApproaches.push(ap);
+   if(mine&&(!nextCombo||nodeAhead<nextCombo.nodeAhead))nextCombo=ap;}}
+ if(rbAhead&&nextCombo&&rbAhead.ahead<nextCombo.nodeAhead-2)nextCombo=null;
+ let driverGlyph=null;
+ if(nextCombo){const[hx,hz]=nextCombo.heading,hrx=-hz,hrz=hx;let bd=1e9;
+  for(const g of nextCombo.glyphs){
+   const d=Math.abs((g.wx-P.x)*hrx+(g.wz-P.z)*hrz);
+   if(d<bd){bd=d;driverGlyph=g;}}}
+ comboApproaches.sort((a,b)=>(b===nextCombo)-(a===nextCombo)||
+  (Math.abs(b.align)>.55)-(Math.abs(a.align)>.55)||a.d2-b.d2);
+ const comboGlyphs=[];
+ for(const ap of comboApproaches){
+  if(comboGlyphs.length>=42&&ap!==nextCombo)break;
+  for(const g of ap.glyphs)if(g.visible)
+   comboGlyphs.push({...g,ap,driver:g===driverGlyph});}
+ window.__citiPlantCombos={approaches:comboApproaches.length,
+  glyphs:comboGlyphs.length,
+  next:nextCombo?{dist:Math.round(nextCombo.nodeAhead),
+   moves:driverGlyph?driverGlyph.moves:nextCombo.info.moves,
+   src:nextCombo.info.src}:null,
+  roundabout:rbAhead?Math.round(rbAhead.ahead):null};
  // Flechitas de orientación por carril (v5.1), como las pintadas en el
  // mapa: cada carril con su sentido (lf avanza, lb vuelve; en glorieta
  // todo el anillo antihorario). Espaciado según alcance y tope de flechas
@@ -3081,6 +3264,8 @@ function drawProfeCanvas(c,W,H,kmh,gear){
      const[x,y]=X(wx,wz);
      if(x<8||x>plantW-8||y<10||y>H-10)continue;
      if(Math.hypot(x-cx,y-cy)<36)continue; // no tapar el coche
+     // El combo de giro manda sobre la flechita de sentido: sin solape.
+     if(comboGlyphs.some(g=>Math.hypot(g.x-x,g.y-y)<25))continue;
      const dx=sg.ux*ln.dir,dz=sg.uz*ln.dir;
      cands.push({x,y,alpha,d2:(wx-P.x)**2+(wz-P.z)**2,
       sx:dx*rx+dz*rz,sy:-(dx*fx+dz*fz)});}}}
@@ -3097,8 +3282,22 @@ function drawProfeCanvas(c,W,H,kmh,gear){
    c.fillStyle='rgba(255,255,255,'+a.alpha+')';c.fill();
    c.strokeStyle='rgba(7,19,28,.75)';c.lineWidth=1.2;c.stroke();}
   window.__citiPlantArrows=Math.min(110,cands.length);
-  c.fillStyle='rgba(191,232,216,.85)';c.font='bold 15px system-ui';c.textAlign='left';
-  c.fillText('➤ sentido',10,H-10);}
+  c.fillStyle='rgba(191,232,216,.85)';c.font='bold 14px system-ui';c.textAlign='left';
+  c.fillText('➤ sentido · giro por carril',10,H-10);}
+ // Combos de giro sobre las flechitas: mi sentido a tamaño completo,
+ // sentido contrario y calles transversales más tenues para orientarse
+ // sin saturar. Próximo cruce en ámbar y mi carril rodeado.
+ for(const g of comboGlyphs){const ap=g.ap,own=ap===nextCombo;
+  const size=g.driver?26:own?24:ap.align>.55?22:ap.align<-.55?20:18;
+  const alpha=own?1:ap.align>.55?.95:ap.align<-.55?.62:.5;
+  if(g.driver){c.strokeStyle='rgba(255,204,0,.9)';c.lineWidth=2.5;
+   c.beginPath();c.arc(g.x,g.y,16,0,7);c.stroke();}
+  drawTurnCombo(c,g.x,g.y,g.sx,g.sy,g.moves,size,
+   own?'#ffcc00':'#ffffff',alpha);}
+ if(nextCombo){const[nx2,ny2]=X(nextCombo.node[0],nextCombo.node[1]);
+  if(nx2>0&&nx2<plantW&&ny2>0&&ny2<H){
+   c.strokeStyle='rgba(255,204,0,.85)';c.lineWidth=3;
+   c.beginPath();c.arc(nx2,ny2,11,0,7);c.stroke();}}
  // tráfico del simulacro si está activo
  if(typeof traffic!=='undefined')for(const t of traffic){if(!t.g.visible)continue;
   const[x,y]=X(CX+Math.cos(t.theta)*t.r,CZ+Math.sin(t.theta)*t.r);
@@ -3119,6 +3318,18 @@ function drawProfeCanvas(c,W,H,kmh,gear){
  c.fillStyle='#d92323';c.beginPath();c.roundRect(-13,-30,26,60,9);c.fill();
  c.fillStyle='#22303a';c.beginPath();c.roundRect(-10,-16,20,28,6);c.fill();
  c.fillStyle='#ffcc00';c.fillRect(-11,-33,6,5);c.fillRect(5,-33,6,5);c.restore();
+ // Aviso de giro: distancia al próximo cruce/glorieta y movimientos de
+ // mi carril, para preparar intermitente y posición con tiempo.
+ const pill=nextCombo?('Cruce '+Math.round(nextCombo.nodeAhead)+
+   ' m · tu carril '+(driverGlyph?driverGlyph.moves:nextCombo.info.moves)
+    .map(m=>({L:'←',T:'↑',R:'→'})[m]).join(''))
+  :rbAhead?('⟳ Glorieta '+Math.round(rbAhead.ahead)+' m · cede'):null;
+ if(pill){c.font='bold 15px system-ui';c.textAlign='left';
+  const tw=c.measureText(pill).width;
+  c.fillStyle='rgba(7,19,28,.85)';
+  c.beginPath();c.roundRect(8,8,tw+18,28,9);c.fill();
+  c.strokeStyle='#ffcc00';c.lineWidth=1.6;c.stroke();
+  c.fillStyle='#ffcc00';c.fillText(pill,17,27);}
  // ===== Panel de datos (mitad derecha): aprender conduciendo =====
  const px=plantW+14,pw=W-px-12,v=Math.round(Math.abs(kmh));
  c.fillStyle='#0d4d3f';c.fillRect(px-8,0,W-px+8,52*k);
