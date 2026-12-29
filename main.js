@@ -2436,8 +2436,11 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,teacherDra
   box(interior,.13,.010,.012,satin,dx,.90,.438);}
  rounded(interior,.38,.04,.03,.018,trim,.04,.785,.455);
  box(interior,.34,.010,.012,satin,.04,.785,.438);
- // Cuadro digital tras el volante (izquierda), bajo la visual a la calle
- rounded(interior,.34,.13,.035,.05,trim,.42,.965,.47);
+ // Cuadro digital tras el volante (izquierda), bajo la visual a la calle.
+ // v4.9 (verde en captura): adelantado a z=0,435 y subido a y=1,015 para
+ // que la tapa derecha del tablero (frente z=0,445, cota 1,00) no lo tape
+ // y quede sobre el radio horizontal del volante, entero y utilizable.
+ rounded(interior,.34,.13,.035,.05,trim,.44,1.015,.435);
  {const cv=document.createElement('canvas');cv.width=384;cv.height=144;
   const c=cv.getContext('2d');c.fillStyle='#07131c';c.fillRect(0,0,384,144);
   c.strokeStyle='#18c8b9';c.lineWidth=5;c.beginPath();c.arc(96,78,52,Math.PI*.75,Math.PI*2.25);c.stroke();
@@ -2446,16 +2449,21 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,teacherDra
   c.font='20px system-ui';c.fillStyle='#9fd8d2';c.fillText('km/h',96,122);c.fillText('marcha',288,122);
   const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
   const cl=new THREE.Mesh(new THREE.PlaneGeometry(M(.30),M(.112)),new THREE.MeshBasicMaterial({map:tex}));
-  cl.position.set(M(.42),M(.965),M(.449));cl.rotation.y=Math.PI;interior.add(cl);}
+  cl.position.set(M(.44),M(1.015),M(.414));cl.rotation.y=Math.PI;interior.add(cl);}
  // Pantalla principal = PROFE DGT ancha e integrada sobre el tablero:
  // 48x23 cm (antes 35,5x21,5), crece a ambos lados (x -0,20..0,28),
  // inclinada hacia atrás (0,20 rad) y girada al conductor, apoyada en
- // una peana sobre el salpicadero y adelantada a su frente (z=0,50)
+ // una peana sobre el salpicadero y adelantada a su frente (z=0,46)
  // para que el tablero no la tape. Cota superior ~1,07 m, como antes:
  // no sube hacia el parabrisas ni tapa retrovisores.
+ // v4.9 (rojo en captura): con z=0,50 y giro -0,10 el borde izquierdo
+ // del display quedaba a z~0,49, tras el frente del cuerpo del tablero
+ // (z=0,47), que se metía en cuña sobre la computadora. Adelantada a
+ // z=0,46 y giro -0,04: todo el display (z<=0,46) va por delante del
+ // frente del tablero; la cuña desaparece sin tocar el tablero.
  rounded(interior,.34,.09,.10,.035,trim,.04,.885,.545,.20); // peana sobre tablero
- {const sg=new THREE.Group();sg.position.set(M(.04),M(.96),M(.50));
-  sg.rotation.set(.20,-.10,0);interior.add(sg);
+ {const sg=new THREE.Group();sg.position.set(M(.04),M(.96),M(.46));
+  sg.rotation.set(.20,-.04,0);interior.add(sg);
   rounded(sg,.48,.23,.028,.035,trim,0,0,0);
   box(sg,.40,.012,.010,accent,0,-.108,-.020); // filete luminoso inferior
   const cv=document.createElement('canvas');cv.width=800;cv.height=384;
