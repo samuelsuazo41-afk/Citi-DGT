@@ -125,11 +125,19 @@ button.on{background:var(--acc);color:#1a1600;border-color:var(--acc);font-weigh
 #profeBtns button,#profeQuiz button,#viewAdjust .look button{background:rgba(29,61,48,.62);border-color:rgba(150,210,180,.55);text-shadow:0 1px 2px #000}
 #profeBtns button.on{background:rgba(255,201,40,.88);text-shadow:none}
 #profe.min,#viewAdjust.min{width:auto;padding:5px 7px}
+/* Modo ciudad: la pantallita Profe deja ver la calle (fondo 52% -> 30%,
+   planta 84% -> 62%); texto y botones conservan sombra para leerse.
+   Título, barra de vistas y panel Vista quedan como estaban. */
+body.cityMode #profe{background:rgba(10,28,22,.30);border-color:rgba(116,180,150,.38);backdrop-filter:blur(5px) saturate(1.2);-webkit-backdrop-filter:blur(5px) saturate(1.2);box-shadow:0 6px 20px rgba(0,0,0,.18)}
+body.cityMode #profeCanvas{opacity:.62}
+body.cityMode #profeBtns button,body.cityMode #profeQuiz button{background:rgba(29,61,48,.40)}
+body.cityMode #profeBtns button.on{background:rgba(255,201,40,.78)}
+body.cityMode #profe .minBtn{background:rgba(29,61,48,.40)}
 #profe.min .panelBody,#viewAdjust.min .panelBody{display:none}
 #profe.min .panelHead,#viewAdjust.min .panelHead{gap:10px}
 </style>
 </head>
-<body>
+<body class="cityMode">
 <div id="app" aria-label="Visor low poly de Girona"></div>
 <header class="panel" id="head">
   <h1>🚗 Citi-DGT · Girona real 3 km</h1>

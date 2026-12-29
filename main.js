@@ -2297,7 +2297,7 @@ async function init(){
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  buildRoadIndex(data); // índice semántico Profe sobre la geometría final
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; paneles Profe/Vista transparentes y minimizables · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
@@ -2420,7 +2420,10 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,teacherDra
  rounded(interior,1.36,.20,.30,.10,soft,0,.86,.62);        // cuerpo salpicadero
  rounded(interior,.44,.05,.31,.025,trim,-.46,.975,.60);    // tapa izquierda de la hornacina
  rounded(interior,.44,.05,.31,.025,trim,.50,.975,.60);     // tapa derecha
- rounded(interior,.42,.16,.05,.03,trim,.08,.91,.50);       // fondo de hornacina
+ rounded(interior,.54,.16,.05,.03,trim,.04,.91,.53);       // fondo de hornacina ancha
+ // Costuras y filete cromado del tablero (detalle de coche actual)
+ for(const sx of[-1,1])box(interior,.38,.008,.008,satin,sx*.46,.998,.47);
+ box(interior,1.10,.010,.010,satin,0,.828,.452);
  for(const sx of[-1,1])
   rounded(interior,.30,.14,.22,.07,soft,sx*.70,.81,.52,sx*.42,'y'); // alas bajas
  // Banda decorativa continua + luz ambiental fina bajo ella
@@ -2431,8 +2434,8 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,teacherDra
  // Salidas de aire finas a ambos lados y en el centro bajo la pantalla
  for(const dx of[-.58,-.40,.44,.62]){rounded(interior,.15,.045,.03,.02,trim,dx,.90,.455);
   box(interior,.13,.010,.012,satin,dx,.90,.438);}
- rounded(interior,.30,.04,.03,.018,trim,.02,.785,.455);
- box(interior,.26,.010,.012,satin,.02,.785,.438);
+ rounded(interior,.38,.04,.03,.018,trim,.04,.785,.455);
+ box(interior,.34,.010,.012,satin,.04,.785,.438);
  // Cuadro digital tras el volante (izquierda), bajo la visual a la calle
  rounded(interior,.34,.13,.035,.05,trim,.42,.965,.47);
  {const cv=document.createElement('canvas');cv.width=384;cv.height=144;
@@ -2444,17 +2447,24 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,teacherDra
   const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
   const cl=new THREE.Mesh(new THREE.PlaneGeometry(M(.30),M(.112)),new THREE.MeshBasicMaterial({map:tex}));
   cl.position.set(M(.42),M(.965),M(.449));cl.rotation.y=Math.PI;interior.add(cl);}
- // Pantalla principal = PROFE DGT integrada e inclinada
- {const sg=new THREE.Group();sg.position.set(M(.08),M(.965),M(.58));
-  sg.rotation.set(.14,-.13,0);interior.add(sg);
-  rounded(sg,.355,.215,.028,.035,trim,0,0,0);
-  const cv=document.createElement('canvas');cv.width=640;cv.height=384;
+ // Pantalla principal = PROFE DGT ancha e integrada sobre el tablero:
+ // 48x23 cm (antes 35,5x21,5), crece a ambos lados (x -0,20..0,28),
+ // inclinada hacia atrás (0,20 rad) y girada al conductor, apoyada en
+ // una peana sobre el salpicadero y adelantada a su frente (z=0,50)
+ // para que el tablero no la tape. Cota superior ~1,07 m, como antes:
+ // no sube hacia el parabrisas ni tapa retrovisores.
+ rounded(interior,.34,.09,.10,.035,trim,.04,.885,.545,.20); // peana sobre tablero
+ {const sg=new THREE.Group();sg.position.set(M(.04),M(.96),M(.50));
+  sg.rotation.set(.20,-.10,0);interior.add(sg);
+  rounded(sg,.48,.23,.028,.035,trim,0,0,0);
+  box(sg,.40,.012,.010,accent,0,-.108,-.020); // filete luminoso inferior
+  const cv=document.createElement('canvas');cv.width=800;cv.height=384;
   const c=cv.getContext('2d');
   const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
   teacherDraw=(kmh,gear)=>{
-   if(PROFE.ready&&typeof drawProfeCanvas==='function'){drawProfeCanvas(c,640,384,kmh,gear);tex.needsUpdate=true;return;}
-   c.fillStyle='#06251f';c.fillRect(0,0,640,384);
-   c.fillStyle='#0d4d3f';c.fillRect(0,0,640,72);
+   if(PROFE.ready&&typeof drawProfeCanvas==='function'){drawProfeCanvas(c,800,384,kmh,gear);tex.needsUpdate=true;return;}
+   c.fillStyle='#06251f';c.fillRect(0,0,800,384);
+   c.fillStyle='#0d4d3f';c.fillRect(0,0,800,72);
    c.fillStyle='#ffcc00';c.font='bold 42px system-ui';c.textAlign='left';
    c.fillText('🎓 PROFE DGT',28,50);
    c.fillStyle='#fff';c.font='bold 38px system-ui';
@@ -2465,7 +2475,7 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,teacherDra
    c.fillText(Math.round(Math.abs(kmh))+' km/h · '+gear,28,348);
    tex.needsUpdate=true;};
   teacherDraw(0,'P');
-  const scr=new THREE.Mesh(new THREE.PlaneGeometry(M(.325),M(.195)),
+  const scr=new THREE.Mesh(new THREE.PlaneGeometry(M(.445),M(.21)),
    new THREE.MeshBasicMaterial({map:tex,side:THREE.FrontSide}));
   scr.position.z=M(-.032);scr.rotation.y=Math.PI;sg.add(scr);}
  // Consola flotante con hueco inferior, selector y cargador
@@ -2596,7 +2606,8 @@ try{const saved=JSON.parse(localStorage.getItem('citiViewAdj')||'null');
  renderer.domElement.addEventListener('pointerup',endLook);
  renderer.domElement.addEventListener('pointercancel',endLook);}
 const hud=document.getElementById('hud');let gearSel='D',wheelSteer=null;
-function syncModes(){document.getElementById('vCity').classList.toggle('on',cityMode&&!driving&&!firstPerson);
+function syncModes(){document.body.classList.toggle('cityMode',cityMode&&!driving&&!firstPerson);
+ document.getElementById('vCity').classList.toggle('on',cityMode&&!driving&&!firstPerson);
  document.getElementById('vDrive').classList.toggle('on',driving);
  document.getElementById('vFirst').classList.toggle('on',firstPerson);}
 function setDrive(on){driving=on;if(on){firstPerson=false;cityMode=false;}syncFP();syncModes();controls.enabled=!on&&!firstPerson;
