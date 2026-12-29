@@ -2297,7 +2297,7 @@ async function init(){
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  buildRoadIndex(data); // índice semántico Profe sobre la geometría final
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual); paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
@@ -2384,7 +2384,7 @@ const wheels=[],frontPivots=[],wheelPivots=[];
   wheels.push(spin); wheelPivots.push({pivot,sx:sx*.82,sz}); if(front)frontPivots.push(pivot);}}
 
 // Interior primera persona: asientos delanteros, salpicadero, volante, pilares, espejo
-const interior=new THREE.Group(); car.add(interior); let fpWheel=null,teacherDraw=null,teacherLast=0; const fpFrame=new THREE.Group(); fpFrame.visible=false; car.add(fpFrame);
+const interior=new THREE.Group(); car.add(interior); let fpWheel=null,teacherDraw=null,teacherLast=0,clusterDraw=null,clusterLast=0,clusterLocLast=0; const fpFrame=new THREE.Group(); fpFrame.visible=false; car.add(fpFrame);
 {const dark=new THREE.MeshLambertMaterial({color:0x252a2e}),seatM=new THREE.MeshLambertMaterial({color:0x46525e}),trim=new THREE.MeshLambertMaterial({color:0x171b1e});
  const box=(parent,w,h,d,mat,x,y,z,rx=0)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(M(w),M(h),M(d)),mat);
   m.position.set(M(x),M(y),M(z));m.rotation.x=rx;parent.add(m);return m;};
@@ -2441,13 +2441,17 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,teacherDra
  // que la tapa derecha del tablero (frente z=0,445, cota 1,00) no lo tape
  // y quede sobre el radio horizontal del volante, entero y utilizable.
  rounded(interior,.34,.13,.035,.05,trim,.44,1.015,.435);
- {const cv=document.createElement('canvas');cv.width=384;cv.height=144;
-  const c=cv.getContext('2d');c.fillStyle='#07131c';c.fillRect(0,0,384,144);
-  c.strokeStyle='#18c8b9';c.lineWidth=5;c.beginPath();c.arc(96,78,52,Math.PI*.75,Math.PI*2.25);c.stroke();
-  c.strokeStyle='#ffcc00';c.beginPath();c.arc(288,78,52,Math.PI*.75,Math.PI*2.25);c.stroke();
-  c.fillStyle='#fff';c.font='bold 34px system-ui';c.textAlign='center';c.fillText('0',96,90);c.fillText('D',288,90);
-  c.font='20px system-ui';c.fillStyle='#9fd8d2';c.fillText('km/h',96,122);c.fillText('marcha',288,122);
-  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
+ {const cv=document.createElement('canvas');cv.width=768;cv.height=288;
+  const c=cv.getContext('2d');c.fillStyle='#07131c';c.fillRect(0,0,768,288);
+  c.fillStyle='#fff';c.font='bold 54px system-ui';c.textAlign='center';
+  c.fillText('0',185,168);c.fillText('D',470,150);
+  c.font='24px system-ui';c.fillStyle='#9fd8d2';c.fillText('km/h',185,202);c.fillText('marcha',470,186);
+  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
+  // Cuadro vivo (v5.0): velocímetro de turismo 0-240 con aguja conectada
+  // al acelerador (P.v), marcas de límites 30/40/50/100, límite vigente,
+  // marcha P-R-N-D con consejo y rutina. Se repinta en stepCluster.
+  clusterDraw=(kmh,gear)=>{if(typeof drawClusterCanvas==='function'){
+   drawClusterCanvas(c,768,288,kmh,gear);tex.needsUpdate=true;}};
   const cl=new THREE.Mesh(new THREE.PlaneGeometry(M(.30),M(.112)),new THREE.MeshBasicMaterial({map:tex}));
   cl.position.set(M(.44),M(1.015),M(.414));cl.rotation.y=Math.PI;interior.add(cl);}
  // Pantalla principal = PROFE DGT ancha e integrada sobre el tablero:
@@ -2902,15 +2906,148 @@ function wrapText(c,text,x,y,maxW,lh,maxLines=3){
   if(c.measureText(test).width>maxW&&line){c.fillText(line,x,y);y+=lh;lines++;line=w;if(lines>=maxLines-1)break;}
   else line=test;}
  if(line&&lines<maxLines)c.fillText(line,x,y);return y+lh;}
+// ===== Dos pantallas v5.0: cuadro del volante + computadora con datos =====
+// Consejo de marcha/acción según estado real (pedales, pendiente, límite,
+// semáforo/señal delante). D es automático: el consejo es de conducción,
+// no de cambiar de marcha a mano.
+function gearAdvice(gear){
+ const loc=PROFE.loc,kmh=Math.abs(P.v)*3.6,sig=PROFE.signal,near=PROFE.near;
+ if(gear==='P')return 'P aparcado · freno.';
+ if(gear==='R')return 'R atrás, lento.';
+ if(gear==='N')return 'N sin tracción · D.';
+ if(loc&&loc.wrong&&kmh>3)return '⚠️ Sentido contrario';
+ if(loc&&kmh>loc.limit+3)return 'Levanta gas ⚠️';
+ if(kmh<1)return input.brake?'D listo · suelta freno':'D sujeta el freno.';
+ if(sig&&sig.ahead<42&&sig.state!=='G')return 'Frena: semáforo.';
+ const urg=near.find(x=>x.ahead>2&&x.ahead<42&&['R-2','R-1'].includes(x.code));
+ if(urg)return 'Frena: '+urg.code+'.';
+ const cw=near.find(x=>x.ahead>3&&x.ahead<34&&['S-13','P-20a'].includes(x.code));
+ if(cw)return 'Reduce peatones.';
+ if(input.gas&&P.acc>2.2)return 'Gas progresivo.';
+ if(P.grade<-.05)return 'Bajada retén freno.';
+ if(P.grade>.05)return 'Subida gas constante.';
+ if(loc&&loc.roundabout)return 'Glorieta exterior.';
+ return 'D ritmo constante.';}
+// Lección DGT contextual (manuales Profesor Formación Vial + fichas
+// computadora): lo que toca aprender en ESTA escena, no un dato genérico.
+function profeLesson(){
+ const loc=PROFE.loc,kmh=Math.abs(P.v)*3.6,sig=PROFE.signal,near=PROFE.near;
+ const has=codes=>near.find(x=>x.ahead>2&&x.ahead<55&&codes.includes(x.code));
+ if(PROFE.paused)return['Pausa-flash','Compara la planta con primera persona: ¿qué no veías?'];
+ if(loc&&loc.wrong)return['Sentido','Circular por la derecha; en sentido único, solo el sentido indicado.'];
+ if(sig&&sig.ahead<55&&sig.state!=='G')return['Prioridad','Semáforo manda sobre vertical y marcas. Ámbar: parar si es seguro.'];
+ if(has(['R-2']))return['STOP','Detención completa antes de la línea y ceder a ambos lados.'];
+ if(has(['R-1']))return['Ceda el paso','No obligar a frenar al prioritario; comprobar ambos lados.'];
+ if(has(['S-13','P-20a']))return['Peatones','No bloquear el paso; busca al peatón oculto tras coches.'];
+ if(loc&&loc.roundabout)return['Glorieta','Prioridad dentro; salir exterior señalizando. Intermitente ≠ prioridad.'];
+ if(loc&&kmh>loc.limit+3)return['Velocidad','La distancia de detención crece con el cuadrado de la velocidad.'];
+ if(has(['S-19']))return['Autobús','No invadir la parada; ceder al bus que sale en poblado.'];
+ if(has(['R-407a','S-51a']))return['Carriles reservados','Bici/bus: no invadir; al adelantar vulnerable, 1,5 m.'];
+ if(has(['P-13','P-14']))return['Curva','Frena antes, no dentro; velocidad adecuada a la visibilidad.'];
+ if(has(['P-16']))return['Pendiente','En bajada retén; en subida, gas constante sin tirones.'];
+ if(has(['P-17']))return['Estrechamiento','Reduce y cede si el paso no da para dos.'];
+ if(has(['R-305']))return['Adelantamiento','Prohibido aquí: no invadir el carril contrario.'];
+ if(has(['R-307','R-308','R-309']))return['Parada/estacionamiento','Lee la señal: parar, estacionar o zona limitada no es lo mismo.'];
+ if(has(['P-25']))return['Doble sentido','Mantén tu derecha; el de frente también tiene carril.'];
+ if(has(['S-15a']))return['Sin salida','Prevé la maniobra de vuelta sin invadir aceras.'];
+ const pool=[['Rutina','Espejos → intermitente → ángulo muerto → posición → velocidad.'],
+  ['Distancia','Deja espacio para detenerte: unos 2 segundos con el de delante.'],
+  ['Ángulo muerto','El espejo no lo ve todo: vistazo lateral antes de moverte.'],
+  ['Marcas','Línea continua = muro, salvo excepciones muy concretas.'],
+  ['Prioridad','Agente > circunstancial > semáforo > vertical > marcas.'],
+  ['Velocidad adecuada','El límite es el máximo, no la velocidad obligada.']];
+ return pool[Math.floor(performance.now()/15000)%pool.length];}
+function fitText(c,text,maxW){
+ text=String(text);if(c.measureText(text).width<=maxW)return text;
+ while(text.length>3&&c.measureText(text+'…').width>maxW)text=text.slice(0,-1);
+ return text+'…';}
+// Cuadro del volante: velocímetro de turismo 0-240 km/h con aguja viva
+// (P.v, conectado al gas/freno), marcas de prohibición 30/40/50/100 en
+// ámbar/rojo, arco rojo desde el límite vigente, marcha P-R-N-D con
+// consejo, pedales y rutina con el paso actual resaltado.
+function drawClusterCanvas(c,W,H,kmh,gear){
+ const v=Math.max(0,Math.min(240,Math.abs(kmh))),loc=PROFE.loc;
+ const cx=185,cy=152,r=118,a0=Math.PI*.75,span=Math.PI*1.5;
+ const ang=x=>a0+span*Math.max(0,Math.min(240,x))/240;
+ c.fillStyle='#07131c';c.fillRect(0,0,W,H);
+ c.strokeStyle='rgba(24,200,185,.25)';c.lineWidth=2;c.strokeRect(4,4,W-8,H-8);
+ // arco base + zona sobre el límite vigente + arco recorrido
+ c.lineCap='round';
+ c.strokeStyle='#29424f';c.lineWidth=13;c.beginPath();c.arc(cx,cy,r,a0,a0+span);c.stroke();
+ if(loc){c.strokeStyle='rgba(227,6,19,.45)';c.beginPath();
+  c.arc(cx,cy,r,ang(loc.limit),a0+span);c.stroke();}
+ c.strokeStyle=loc&&v>loc.limit+3?'#ff3b30':'#18c8b9';c.lineWidth=13;
+ c.beginPath();c.arc(cx,cy,r,a0,Math.max(a0+.01,ang(v)));c.stroke();
+ // marcas: cada 10, etiquetas de escala y límites 30/40/50/100 destacados
+ c.textAlign='center';c.textBaseline='middle';
+ for(let x=0;x<=240;x+=10){const a=ang(x),big=x%20===0;
+  c.strokeStyle='#cfe8e2';c.lineWidth=big?4:2;c.beginPath();
+  c.moveTo(cx+Math.cos(a)*(r-14),cy+Math.sin(a)*(r-14));
+  c.lineTo(cx+Math.cos(a)*(r-(big?30:23)),cy+Math.sin(a)*(r-(big?30:23)));c.stroke();}
+ c.fillStyle='#9fd8d2';c.font='bold 23px system-ui';
+ for(const x of[0,80,120,160,200,240]){const a=ang(x);
+  c.fillText(x,cx+Math.cos(a)*(r-52),cy+Math.sin(a)*(r-52));}
+ for(const x of[30,40,50,100]){const a=ang(x),on=loc&&loc.limit===x;
+  c.strokeStyle=on?'#ff3b30':'#ffb300';c.lineWidth=on?7:5;c.beginPath();
+  c.moveTo(cx+Math.cos(a)*(r-10),cy+Math.sin(a)*(r-10));
+  c.lineTo(cx+Math.cos(a)*(r-38),cy+Math.sin(a)*(r-38));c.stroke();
+  c.fillStyle=on?'#ff6b60':'#ffcc00';c.font='bold 24px system-ui';
+  c.fillText(x,cx+Math.cos(a)*(r-58),cy+Math.sin(a)*(r-58));}
+ // aguja + velocidad digital
+ const na=ang(v);c.strokeStyle='#fff';c.lineWidth=6;c.beginPath();
+ c.moveTo(cx-Math.cos(na)*18,cy-Math.sin(na)*18);
+ c.lineTo(cx+Math.cos(na)*(r-34),cy+Math.sin(na)*(r-34));c.stroke();
+ c.fillStyle='#18c8b9';c.beginPath();c.arc(cx,cy,13,0,7);c.fill();
+ c.fillStyle='#fff';c.font='bold 56px system-ui';c.fillText(Math.round(v),cx,cy+52);
+ c.fillStyle='#9fd8d2';c.font='23px system-ui';c.fillText('km/h',cx,cy+86);
+ // intermitentes parpadeantes
+ const blink=Math.floor(performance.now()/450)%2===0;
+ c.font='bold 34px system-ui';
+ c.fillStyle=indicator===-1&&blink?'#ffa500':'#2c3e46';c.fillText('◀',52,42);
+ c.fillStyle=indicator===1&&blink?'#ffa500':'#2c3e46';c.fillText('▶',322,42);
+ // límite vigente en mini-señal
+ if(loc){c.fillStyle='#fff';c.beginPath();c.arc(187,44,27,0,7);c.fill();
+  c.strokeStyle='#e30613';c.lineWidth=8;c.beginPath();c.arc(187,44,22,0,7);c.stroke();
+  c.fillStyle='#111';c.font='bold 25px system-ui';c.fillText(loc.limit,187,45);}
+ // derecha: P-R-N-D, marcha grande, consejo y pedales
+ const px=392;
+ ['P','R','N','D'].forEach((g,i)=>{const x=px+i*66;
+  c.fillStyle=g===gear?'#b96a00':'#16303a';
+  c.beginPath();c.roundRect(x,18,56,40,10);c.fill();
+  c.fillStyle=g===gear?'#fff':'#7fa8a0';c.font='bold 27px system-ui';
+  c.fillText(g,x+28,39);});
+ c.strokeStyle='#ffcc00';c.lineWidth=5;c.beginPath();c.arc(px+66,138,54,0,7);c.stroke();
+ c.fillStyle='#ffcc00';c.font='bold 68px system-ui';c.fillText(gear,px+66,132);
+ c.fillStyle='#9fd8d2';c.font='21px system-ui';c.fillText('marcha',px+66,172);
+ c.textAlign='left';c.fillStyle='#fff';c.font='bold 27px system-ui';
+ wrapText(c,gearAdvice(gear),px+142,104,W-px-154,33,3);
+ // barras de pedal: el cuadro responde al gas/freno que pisas
+ const pedal=(y,label,on,col)=>{c.fillStyle='#9fd8d2';c.font='bold 20px system-ui';
+  c.fillText(label,px+142,y+7);c.fillStyle='#16303a';
+  c.beginPath();c.roundRect(px+142,y+14,150,13,6);c.fill();
+  if(on){c.fillStyle=col;c.beginPath();c.roundRect(px+142,y+14,150,13,6);c.fill();}};
+ pedal(178,'GAS',!!input.gas,'#2ee66b');pedal(222,'FRENO',!!input.brake,'#ff3b30');
+ // rutina con paso actual: intermitente > posición (volante) > velocidad
+ const step=indicator?1:Math.abs(P.steer)>.08?2:(input.gas||input.brake)?3:0;
+ const steps=['👀 Espejos','➡ Intermitente','🧭 Posición','🎚 Velocidad'];
+ let rx=px;c.font='bold 23px system-ui';
+ steps.forEach((t,i)=>{c.fillStyle=i===step?'#ffcc00':'#7fa8a0';
+  c.fillText(t,rx,266);rx+=c.measureText(t).width+16;
+  if(i<3){c.fillStyle='#46636d';c.fillText('›',rx-13,266);}});
+ c.textBaseline='alphabetic';}
+function stepCluster(now){
+ if(!firstPerson||!clusterDraw||now-clusterLast<80)return;clusterLast=now;
+ if(!PROFE.on&&now-clusterLocLast>500){clusterLocLast=now;PROFE.loc=locateCar();}
+ clusterDraw(P.v*3.6,gearSel);}
 function drawProfeCanvas(c,W,H,kmh,gear){
  const loc=PROFE.loc,fx=Math.sin(P.yaw),fz=Math.cos(P.yaw),rx=-fz,rz=fx;
- const cx=W*0.36,cy=H*0.66,scale=H/PROFE.range;
+ const plantW=W*0.42,cx=plantW*0.5,cy=H*0.68,scale=H/PROFE.range,k=H/384;
  const X=(x,z)=>{const dx=x-P.x,dz=z-P.z;return[cx+(dx*rx+dz*rz)*scale,cy-(dx*fx+dz*fz)*scale];};
  c.fillStyle='#07131c';c.fillRect(0,0,W,H);
- c.fillStyle='#0b2233';c.fillRect(0,0,W*0.70,H);
+ c.fillStyle='#0b2233';c.fillRect(0,0,plantW,H);
  // cono de visión + anillos de sensor
  c.fillStyle='rgba(24,200,185,.13)';c.beginPath();c.moveTo(cx,cy);
- c.lineTo(cx-W*0.30,cy-H*0.62);c.lineTo(cx+W*0.30,cy-H*0.62);c.closePath();c.fill();
+ c.lineTo(cx-plantW*0.42,cy-H*0.62);c.lineTo(cx+plantW*0.42,cy-H*0.62);c.closePath();c.fill();
  c.strokeStyle='rgba(24,200,185,.35)';c.lineWidth=2;
  for(const rr of[18,36,54]){c.beginPath();c.arc(cx,cy,rr*scale,0,7);c.stroke();}
  // calles cercanas en planta (verdad del mapa)
@@ -2926,41 +3063,71 @@ function drawProfeCanvas(c,W,H,kmh,gear){
  // tráfico del simulacro si está activo
  if(typeof traffic!=='undefined')for(const t of traffic){if(!t.g.visible)continue;
   const[x,y]=X(CX+Math.cos(t.theta)*t.r,CZ+Math.sin(t.theta)*t.r);
-  if(x<0||x>W*0.70||y<0||y>H)continue;
+  if(x<0||x>plantW||y<0||y>H)continue;
   c.fillStyle='#ffb300';c.beginPath();c.arc(x,y,7,0,7);c.fill();}
  // señales próximas
  c.font='bold 17px system-ui';c.textAlign='left';
  for(const s of PROFE.near.slice(0,5)){const[x,y]=X(s.it.x,s.it.z);
-  if(x<4||x>W*0.70-8||y<14||y>H-6)continue;
+  if(x<4||x>plantW-8||y<14||y>H-6)continue;
   c.fillStyle='#e30613';c.beginPath();c.arc(x,y,8,0,7);c.fill();
   c.fillStyle='#fff';c.fillText(s.code,x+11,y+6);}
  // semáforo próximo
  if(PROFE.signal){const[x,y]=X(PROFE.signal.it.stopX,PROFE.signal.it.stopZ);
-  if(x>0&&x<W*0.70&&y>0&&y<H){c.fillStyle=PROFE.signal.state==='R'?'#ff3b30':PROFE.signal.state==='A'?'#ffb300':'#2ee66b';
+  if(x>0&&x<plantW&&y>0&&y<H){c.fillStyle=PROFE.signal.state==='R'?'#ff3b30':PROFE.signal.state==='A'?'#ffb300':'#2ee66b';
    c.beginPath();c.arc(x,y,10,0,7);c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke();}}
  // coche centrado, morro arriba
  c.save();c.translate(cx,cy);
  c.fillStyle='#d92323';c.beginPath();c.roundRect(-13,-30,26,60,9);c.fill();
  c.fillStyle='#22303a';c.beginPath();c.roundRect(-10,-16,20,28,6);c.fill();
  c.fillStyle='#ffcc00';c.fillRect(-11,-33,6,5);c.fillRect(5,-33,6,5);c.restore();
- // panel derecho: límite, vía, carril, mensaje
- const px=W*0.72;
- c.fillStyle='#0d4d3f';c.fillRect(px-8,0,W-px+8,58);
- c.fillStyle='#ffcc00';c.font='bold 30px system-ui';c.fillText('🎓 PROFE',px,40);
- if(loc){c.fillStyle='#fff';c.beginPath();c.arc(px+42,122,40,0,7);c.fill();
-  c.strokeStyle='#e30613';c.lineWidth=11;c.beginPath();c.arc(px+42,122,34,0,7);c.stroke();
-  c.fillStyle='#111';c.font='bold 38px system-ui';c.textAlign='center';c.fillText(loc.limit,px+42,136);c.textAlign='left';
-  c.fillStyle='#fff';c.font='bold 25px system-ui';
-  wrapText(c,loc.name,px+96,104,W-px-104,29,2);
-  c.font='23px system-ui';c.fillStyle='#bfe8d8';
-  c.fillText('Carril '+(loc.lane||'—')+'/'+(loc.legal||'—')+(loc.wrong?' ⚠️':''),px+96,164);
-  c.fillText(loc.limitSrc==='OSM'?'límite OSM':'límite inferido',px+96,194);}
- c.fillStyle='#fff';c.font='25px system-ui';
- wrapText(c,PROFE.msg,px,238,W-px-14,31,4);
- c.fillStyle='#ffcc00';c.font='bold 34px system-ui';
- c.fillText(Math.round(Math.abs(kmh))+' km/h · '+gear,px,H-22);
- if(PROFE.asked){c.fillStyle='#bfe8d8';c.font='22px system-ui';
-  c.fillText('Test '+PROFE.score+'/'+PROFE.asked,px,H-62);}}
+ // ===== Panel de datos (mitad derecha): aprender conduciendo =====
+ const px=plantW+14,pw=W-px-12,v=Math.round(Math.abs(kmh));
+ c.fillStyle='#0d4d3f';c.fillRect(px-8,0,W-px+8,52*k);
+ c.fillStyle='#ffcc00';c.font='bold '+Math.round(28*k)+'px system-ui';
+ c.fillText('🎓 PROFE DGT',px,36*k);
+ if(PROFE.asked){c.fillStyle='#bfe8d8';c.font=Math.round(21*k)+'px system-ui';
+  c.textAlign='right';c.fillText('Test '+PROFE.score+'/'+PROFE.asked,W-12,36*k);c.textAlign='left';}
+ if(loc){const ly=104*k;
+  c.fillStyle='#fff';c.beginPath();c.arc(px+36*k,ly,36*k,0,7);c.fill();
+  c.strokeStyle='#e30613';c.lineWidth=10*k;c.beginPath();c.arc(px+36*k,ly,30*k,0,7);c.stroke();
+  c.fillStyle='#111';c.font='bold '+Math.round(34*k)+'px system-ui';c.textAlign='center';
+  c.fillText(loc.limit,px+36*k,ly+12*k);c.textAlign='left';
+  c.fillStyle='#fff';c.font='bold '+Math.round(24*k)+'px system-ui';
+  wrapText(c,loc.name,px+86*k,ly-16*k,pw-86*k,28*k,2);
+  c.font=Math.round(21*k)+'px system-ui';c.fillStyle=loc.wrong?'#ff8a80':'#bfe8d8';
+  c.fillText(fitText(c,'Carril '+(loc.lane||'—')+'/'+(loc.legal||'—')+
+   (loc.roundabout?' · glorieta':loc.wrong?' · ⚠️ sentido':' · ok')+
+   (W<700?' · ':' · lím. ')+(loc.limitSrc==='OSM'?'OSM':'inferido'),pw-86*k),px+86*k,ly+34*k);}
+ // filas de datos vivos
+ const sig=PROFE.signal,nxt=PROFE.near.find(x=>x.ahead>2);
+ const stopM=Math.abs(P.v)+P.v*P.v/(2*6.8); // reacción 1 s + frenada
+ const narrow=W<700,rows=[
+  ['Velocidad',v+'/'+(loc?loc.limit:'—')+' km/h'+
+   (loc&&v>loc.limit?' · ⚠️ +'+(v-loc.limit):loc&&!narrow?' · margen '+(loc.limit-v):''),
+   loc&&v>loc.limit+3?'#ff8a80':'#fff'],
+  ['Acción',gearAdvice(gear),'#ffcc00'],
+  ['Delante',sig?((sig.state==='R'?'🔴':sig.state==='A'?'🟠':'🟢')+' Semáforo '+
+    Math.max(1,Math.round(sig.ahead))+' m')
+   :nxt?(nxt.code+' '+nxt.name+' · '+Math.max(1,Math.round(nxt.ahead))+' m'):'Sin señal próxima','#fff'],
+  ['Señales',PROFE.near.length?PROFE.near.slice(0,2)
+    .map(x=>x.code+' '+Math.max(1,Math.round(x.ahead))+'m').join(' · ')+
+    (PROFE.near.length>2?' +'+(PROFE.near.length-2):''):'—','#bfe8d8'],
+  ['Detención','≈'+Math.round(stopM)+'m · pend. '+
+   (P.grade>=0?'+':'')+Math.round(P.grade*100)+'%'+(narrow?'':' · '+(input.gas?'gas':input.brake?'freno':'sin pedal')),'#fff']];
+ let ry=H*0.42;
+ for(const[label,val,col]of rows){
+  c.fillStyle='#7fa8a0';c.font='bold '+Math.round(18*k)+'px system-ui';
+  c.fillText(label.toUpperCase(),px,ry);
+  c.fillStyle=col;c.font=Math.round(22*Math.min(k,1))+'px system-ui';
+  c.fillText(fitText(c,val,pw-112*k),px+112*k,ry);ry+=H*0.065;}
+ // lección contextual de manual
+ const[ltitle,ltext]=profeLesson(),ly2=H*0.735;
+ c.fillStyle='rgba(185,106,0,.28)';c.beginPath();
+ c.roundRect(px-6,ly2,pw+10,H*0.24,10);c.fill();
+ c.fillStyle='#ffcc00';c.font='bold '+Math.round(22*k)+'px system-ui';
+ c.fillText('📖 '+ltitle,px,ly2+25*k);
+ c.fillStyle='#fff';c.font=Math.round(20*Math.min(k,1))+'px system-ui';
+ wrapText(c,ltext,px,ly2+50*k,pw,23*Math.min(k,1),3);}
 function stepProfe(now){
  if(!PROFE.on||now-PROFE.lastUpdate<200)return;PROFE.lastUpdate=now;
  PROFE.loc=locateCar();PROFE.near=nearbySigns();PROFE.signal=nearbySignal(now);
@@ -2971,7 +3138,7 @@ function stepProfe(now){
  PROFE.key=key;
  const cv=document.getElementById('profeCanvas');
  if(cv)drawProfeCanvas(cv.getContext('2d'),cv.width,cv.height,P.v*3.6,gearSel);
- if(teacherDraw&&now-teacherLast>500){teacherLast=now;teacherDraw(P.v*3.6,gearSel);}}
+ if(teacherDraw&&now-teacherLast>250){teacherLast=now;teacherDraw(P.v*3.6,gearSel);}}
 function profeQuestion(){setPanelMin('profe',false);
  const loc=PROFE.loc,near=PROFE.near.find(s=>SIGN_NAMES[s.code]);
  let q,opts,ok;
@@ -3072,5 +3239,5 @@ function renderMirrors(){
  car.visible=false; // el propio coche no tapa el reflejo; tráfico sí se ve
  renderer.setRenderTarget(m.rt); renderer.render(scene,m.cam);
  renderer.setRenderTarget(null); car.visible=true;}
-renderer.setAnimationLoop(()=>{const now=performance.now(),dt=Math.min(.05,(now-lastT)/1000);lastT=now;const dtDrive=PROFE.paused?0:dt;stepCar(dtDrive);stepSim(dtDrive);stepSignals(now);stepProfe(now);if(!driving&&!firstPerson)controls.update();renderMirrors();renderer.render(scene,camera);
+renderer.setAnimationLoop(()=>{const now=performance.now(),dt=Math.min(.05,(now-lastT)/1000);lastT=now;const dtDrive=PROFE.paused?0:dt;stepCar(dtDrive);stepSim(dtDrive);stepSignals(now);stepProfe(now);stepCluster(now);if(!driving&&!firstPerson)controls.update();renderMirrors();renderer.render(scene,camera);
  if(firstPerson){renderer.autoClear=false;renderer.clearDepth();renderer.render(mirrorOverlay,mirrorOverlayCam);renderer.autoClear=true;}});
