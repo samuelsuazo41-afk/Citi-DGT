@@ -1554,8 +1554,8 @@ async function init(){
       const label=exits.map(e=>e.num+'ª '+(shortName(e.name)||'salida')).join('|');
       beforeNode(arm.r,arm.end,58,'S-200',label,4,20);
       // Panel grande en la ISLETA central mirando a esta entrada: se lee
-      // la salida sin buscar el poste, bajo (centro 1,35 m) y dentro de
-      // la isleta (62 % del radio, centro 1,35 m) sin tapar el anillo.
+      // la salida sin buscar el poste, bajo (centro 1,45 m) y dentro de
+      // la isleta (62 % del radio, centro 1,45 m) sin tapar el anillo.
       const ringR=Math.max(...pts.map(q=>Math.hypot(q[0]-cx,q[1]-cz)));
       const islandR=ringR-4.6;
       if(islandR>=4.5&&exits.length>=2){
@@ -1563,13 +1563,13 @@ async function init(){
              uz=(arm.node[1]-cz)/(Math.hypot(arm.node[0]-cx,arm.node[1]-cz)||1);
        addExtra('S-200',{x:cx+ux*islandR*.62,z:cz+uz*islandR*.62,
         fx:-arm.dirIn[0],fz:-arm.dirIn[1],back:1},4,label,0,
-        {island:true,fixed:true,h:.0135});
+        {island:true,fixed:true,h:.0145});
        // Señal reglamentaria en la isleta verde, junto al panel y baja
-       // (centro 1,15 m): R-402 sentido giratorio mirando a la entrada,
+       // (centro 1,24 m): R-402 sentido giratorio mirando a la entrada,
        // dentro de la isleta, sin tapar anillo ni circulación.
        items.giratorio.push({x:cx+ux*islandR*.62-uz*1.08,
         z:cz+uz*islandR*.62+ux*1.08,fx:-arm.dirIn[0],fz:-arm.dirIn[1],
-        v:'R-402',code:'R-402',prio:1,back:1,fixed:true,h:.0115});}
+        v:'R-402',code:'R-402',prio:1,back:1,fixed:true,h:.0124});}
       if(arm.entry>=2)beforeNode(arm.r,arm.end,40,'S-203',
        '1ª →|2ª-3ª ↑',4,20);
       // R-401b paso obligatorio por la derecha, mismo poste que
@@ -1811,6 +1811,16 @@ async function init(){
    it.code=k==='noturn'?(it.v==='left'?'R-302':'R-303'):
     k==='curve'?String(it.v).split('-').slice(0,2).join('-'):
     k==='slope'?String(it.v).split('-').slice(0,2).join('-'):codeOf[k];}
+  // v5.11: todas las caras verticales +15 % (Samuel: aprender señales,
+  // en especial letras/direcciones de glorieta). Dimensiones reales de
+  // cada cara para apilar sin solapes y auditar esquinas fuera de calzada.
+  const SIGN_SCALE=1.15;
+  for(const[k,list]of Object.entries(items))for(const it of list){
+   const big=['S-200','S-203','S-220','S-300','S-700'].includes(it.code);
+   const dims=it.island?[1.6,1.1]:k==='extra'?(big?[1.35,1.35]:[.88,.88]):
+    k==='stop'||k==='speed'||k==='noentry'?[.64,.64]:
+    k==='give_way'?[.72,.64]:[.78,.78];
+   it.faceW=dims[0]*SIGN_SCALE;it.faceH=dims[1]*SIGN_SCALE;it.bigPanel=k==='extra'&&big&&!it.island;}
   const allItems=Object.values(items).flat();
   signRegistry=allItems;buildSignGrid(); // registro semántico Profe: código/posición/cara consultables
   const codeCounts={};for(const it of allItems)codeCounts[it.code]=(codeCounts[it.code]||0)+1;
@@ -1819,15 +1829,29 @@ async function init(){
    if(it.fixed){it.slot=0;continue;} // panel de isleta: posición propia
    let pole=null;
    for(const q of poles){
+    if(it.bigPanel||q.noJoin)continue; // panel de orientación: poste propio
     if(Math.hypot(q.x-it.x,q.z-it.z)>9)continue;
     const dot=q.fx*it.fx+q.fz*it.fz;
     const side=dot>.85?0:(dot<-.85?1:-1);if(side<0)continue;
     if(q.slots[side]>=3)continue;
     pole=q;it.slot=q.slots[side]++;break;}
-   if(!pole){pole={x:it.x,z:it.z,fx:it.fx,fz:it.fz,slots:[1,0],members:[]};
+   if(!pole){pole={x:it.x,z:it.z,fx:it.fx,fz:it.fz,slots:[1,0],members:[],noJoin:!!it.bigPanel};
     poles.push(pole);it.slot=0;}
-   it.x=pole.x;it.z=pole.z;it.pole=pole;pole.members.push(it);
-   it.h=[.031,.023,.015][it.slot];}
+   it.x=pole.x;it.z=pole.z;it.pole=pole;pole.members.push(it);}
+  // Centros según altura real de cada cara +15 %: hueco de 7 cm entre
+  // señales apiladas y borde inferior nunca por debajo de 1,15 m.
+  for(const pole of poles){
+   pole.poleH=2.9;
+   for(const side of[0,1]){
+    const stack=pole.members.filter(it=>(it.fx*pole.fx+it.fz*pole.fz>.85?0:1)===side)
+     .sort((a,b)=>a.slot-b.slot);
+    if(!stack.length)continue;
+    const totalH=stack.reduce((a,it)=>a+it.faceH,0)+.07*(stack.length-1);
+    let centerM=Math.max(3.35,1.15+totalH-stack[0].faceH/2);
+    stack.forEach((it,i)=>{
+     if(i)centerM-=(stack[i-1].faceH+it.faceH)/2+.07;
+     it.h=centerM*S;
+     pole.poleH=Math.max(pole.poleH,centerM+it.faceH/2+.18);});}}
   window.__citiVertical={...vCounts,
    stop:items.stop.length,yieldTotal:items.give_way.length,
    speed:items.speed.length,noEntry:items.noentry.length,
@@ -1849,13 +1873,13 @@ async function init(){
       const xi=poly[i][0],zi=poly[i][1],xj=poly[j][0],zj=poly[j][1];
       if(((zi>z)!==(zj>z))&&(x<(xj-xi)*(z-zi)/(zj-zi)+xi))inside=!inside;}
      if(inside)return true;}return false;};
-   const clearAt=(x,z)=>{if(inBuilding(x,z))return false;
+   const clearAt=(x,z,margin=.25)=>{if(inBuilding(x,z))return false;
     const gx=Math.floor(x/50),gz=Math.floor(z/50);
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
      for(const sg of (grid.get((gx+i)+','+(gz+j))||[])){
       const dx=sg.b[0]-sg.a[0],dz=sg.b[1]-sg.a[1],L2=dx*dx+dz*dz||1;
       let t=((x-sg.a[0])*dx+(z-sg.a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));
-      if(Math.hypot(x-(sg.a[0]+dx*t),z-(sg.a[1]+dz*t))<sg.h+.25)return false;}
+      if(Math.hypot(x-(sg.a[0]+dx*t),z-(sg.a[1]+dz*t))<sg.h+margin)return false;}
     return true;};
    for(const pole of poles){
     if(clearAt(pole.x,pole.z))continue;
@@ -1871,7 +1895,59 @@ async function init(){
       const x=pole.x+Math.cos(a/32*6.283)*rad,z=pole.z+Math.sin(a/32*6.283)*rad;
       if(clearAt(x,z)){pole.x=x;pole.z=z;for(const m of pole.members){m.x=x;m.z=z;}done=true;break;}}
     pole.cleared=done;}
-   window.__citiVertical.polesInRoad=poles.filter(q=>!clearAt(q.x,q.z)).length;}
+   window.__citiVertical.polesInRoad=poles.filter(q=>!clearAt(q.x,q.z)).length;
+   // Con caras +15 % no basta el poste: ninguna esquina de ninguna
+   // cara (muestreada en 5 puntos) puede invadir la envolvente de una
+   // calzada ni un edificio. Si invade, el poste retrocede/se abre por
+   // la acera lo mínimo posible; los paneles de isleta ya van dentro.
+   const segDist=(x,z,sg)=>{const dx=sg.b[0]-sg.a[0],dz=sg.b[1]-sg.a[1],
+     L2=dx*dx+dz*dz||1;let t=((x-sg.a[0])*dx+(z-sg.a[1])*dz)/L2;
+     t=Math.max(0,Math.min(1,t));
+     return Math.hypot(x-(sg.a[0]+dx*t),z-(sg.a[1]+dz*t));};
+   const localSegs=(x,z)=>{const seen=new Set(),out=[];
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
+     for(const sg of(grid.get((Math.floor(x/50)+i)+','+(Math.floor(z/50)+j))||[]))
+      if(!seen.has(sg)&&segDist(x,z,sg)<24){seen.add(sg);out.push(sg);}
+    return out;};
+   const clearLocal=(segs,x,z,margin)=>!inBuilding(x,z)&&
+    segs.every(sg=>segDist(x,z,sg)>=sg.h+margin);
+   const faceClear=(pole,dx=0,dz=0)=>{
+    if(!pole._segs)pole._segs=localSegs(pole.x,pole.z);
+    return pole.members.every(it=>{
+     const cx=pole.x+dx+it.fx*.14,cz=pole.z+dz+it.fz*.14,rx=it.fz,rz=-it.fx;
+     return[-1,-.5,0,.5,1].every(q=>clearLocal(pole._segs,cx+rx*q*it.faceW/2,cz+rz*q*it.faceW/2,.05));});};
+   let movedFacePoles=0,maxFaceMove=0;
+   for(let poleIdx=0;poleIdx<poles.length;poleIdx++){const pole=poles[poleIdx];
+    if(faceClear(pole))continue;
+    const bx=-pole.fx,bz=-pole.fz,rx=pole.fz,rz=-pole.fx,cands=[];
+    for(let back=0;back<=4.01;back+=.5)for(let lat=-4;lat<=4.01;lat+=.5)
+     cands.push([back,lat,Math.hypot(back,lat)]);
+    cands.sort((a,b)=>a[2]-b[2]);
+    for(const[back,lat,d]of cands){
+     const dx=bx*back+rx*lat,dz=bz*back+rz*lat;
+     if(!clearLocal(pole._segs,pole.x+dx,pole.z+dz,.25)||!faceClear(pole,dx,dz))continue;
+     pole.x+=dx;pole.z+=dz;
+     for(const m of pole.members){m.x=pole.x;m.z=pole.z;}
+     pole.faceMove=d;movedFacePoles++;maxFaceMove=Math.max(maxFaceMove,d);break;}
+    if(faceClear(pole))continue;
+    if(pole.members.length>1){ // caras opuestas: separar postes y reintentar
+     for(const m of pole.members.splice(1)){
+      const np={x:pole.x,z:pole.z,fx:m.fx,fz:m.fz,slots:[1,0],members:[m],noJoin:!!m.bigPanel,poleH:pole.poleH};
+      m.pole=np;m.slot=0;poles.push(np);}
+     poleIdx--;continue;}
+    // Último recurso en esquinas cerradas: búsqueda radial completa.
+    for(let rad=.25;rad<=12.01&&!faceClear(pole);rad+=.25)
+     for(let a=0;a<64;a++){
+      const dx=Math.cos(a/64*6.283)*rad,dz=Math.sin(a/64*6.283)*rad;
+      if(!clearLocal(pole._segs,pole.x+dx,pole.z+dz,.25)||!faceClear(pole,dx,dz))continue;
+      pole.x+=dx;pole.z+=dz;
+      for(const m of pole.members){m.x=pole.x;m.z=pole.z;}
+      pole.faceMove=rad;movedFacePoles++;maxFaceMove=Math.max(maxFaceMove,rad);break;}}
+   poles.forEach(q=>q.faceBad=!faceClear(q));
+   window.__citiVertical.faceInRoad=poles.filter(q=>q.faceBad).length;
+   window.__citiVertical.movedFacePoles=movedFacePoles;
+   window.__citiVertical.maxFaceMove=+maxFaceMove.toFixed(2);
+   window.__citiVertical.signScale=1.15;}
   if(window.__citiSignaling)Object.assign(window.__citiSignaling,
    {stopSigns:items.stop.length,yieldSigns:items.give_way.length,
     speedSigns:items.speed.length,noEntrySigns:items.noentry.length});
@@ -1879,14 +1955,13 @@ async function init(){
    new THREE.MeshLambertMaterial({color:0x777777}),Math.max(1,poles.length));
   const m=new THREE.Matrix4(),one=new THREE.Vector3(1,1,1);
   poles.forEach((q,i)=>{const y=groundY(q.x,q.z)+deckLiftAt(q.x,q.z);
-   const maxSlot=Math.max(...q.members.map(it=>it.slot));
-   const h=[.029,.030,.032][maxSlot];
+   const h=(q.poleH||2.9)*S;
    m.compose(new THREE.Vector3(q.x*S,y+h/2,q.z*S),new THREE.Quaternion(),
     new THREE.Vector3(1,h/.028,1));
    pole.setMatrixAt(i,m);});
   layers.vertical.add(pole);
   const shapeGeo=(pts)=>{const sh=new THREE.Shape();
-   pts.forEach((q,i)=>i?sh.lineTo(q[0]*S,q[1]*S):sh.moveTo(q[0]*S,q[1]*S));
+   pts.forEach((q,i)=>i?sh.lineTo(q[0]*1.15*S,q[1]*1.15*S):sh.moveTo(q[0]*1.15*S,q[1]*1.15*S));
    return new THREE.ShapeGeometry(sh);};
   const oct=[];for(let i=0;i<8;i++){const a=Math.PI/8+i*Math.PI/4;
    oct.push([Math.cos(a)*.32,Math.sin(a)*.32]);}
@@ -1899,7 +1974,7 @@ async function init(){
   const basic=(geo,color,n)=>new THREE.InstancedMesh(geo,
    signMat(new THREE.MeshBasicMaterial({color,side:THREE.FrontSide})),Math.max(1,n));
   const tri=[[-.36,.30],[0,-.34],[.36,.30]]; // CCW: cara hacia el conductor
-  const discGeo=new THREE.CircleGeometry(.0032,20);
+  const discGeo=new THREE.CircleGeometry(.0032*1.15,20);
   // Dorso gris: desde detrás solo se ve el reverso y el poste, nunca
   // el número espejado ni el poste atravesando la cara del conductor.
   const flipped=list=>list.map(it=>({...it,fx:-it.fx,fz:-it.fz}));
@@ -1911,33 +1986,33 @@ async function init(){
  // sin cambiar el pictograma oficial (rojo/azul/amarillo saturados).
  place(basic(shapeGeo(oct.map(q=>[q[0]*1.16,q[1]*1.16])),0xffffff,items.stop.length),items.stop,.026,.100);
  place(basic(shapeGeo(tri.map(q=>[q[0]*1.18,q[1]*1.18-.02])),0xffffff,items.give_way.length),items.give_way,.026,.100);
- place(basic(new THREE.CircleGeometry(.00375,24),0xffffff,items.noentry.length),items.noentry,.026,.100);
- place(basic(new THREE.CircleGeometry(.00375,24),0xffffff,items.speed.length),items.speed,.026,.100);
+ place(basic(new THREE.CircleGeometry(.00375*1.15,24),0xffffff,items.noentry.length),items.noentry,.026,.100);
+ place(basic(new THREE.CircleGeometry(.00375*1.15,24),0xffffff,items.speed.length),items.speed,.026,.100);
  place(basic(shapeGeo(oct),0xe30613,items.stop.length),items.stop);
   place(basic(shapeGeo(oct.map(q=>[q[0]*.82,q[1]*.82])),0xffffff,items.stop.length),items.stop,.026,.14);
   place(basic(shapeGeo(tri),0xe30613,items.give_way.length),items.give_way);
   place(basic(shapeGeo(tri.map(q=>[q[0]*.68,q[1]*.68+.05])),0xffffff,items.give_way.length),items.give_way,.026,.14);
   place(basic(discGeo,0xe30613,items.noentry.length),items.noentry);
-  place(basic(new THREE.PlaneGeometry(.0048,.0013),0xffffff,items.noentry.length),items.noentry,.026,.14);
+  place(basic(new THREE.PlaneGeometry(.0048*1.15,.0013*1.15),0xffffff,items.noentry.length),items.noentry,.026,.14);
   // Límite: disco blanco + anillo rojo + número (textura por valor)
   place(basic(discGeo,0xffffff,items.speed.length),items.speed);
-  place(basic(new THREE.RingGeometry(.00245,.0032,24),0xe30613,items.speed.length),items.speed,.026,.14);
+  place(basic(new THREE.RingGeometry(.00245*1.15,.0032*1.15,24),0xe30613,items.speed.length),items.speed,.026,.14);
   const bySpeed=new Map();
   items.speed.forEach(it=>{if(!bySpeed.has(it.v))bySpeed.set(it.v,[]);
    bySpeed.get(it.v).push(it);});
   for(const [v,list] of bySpeed){
-   const cv=document.createElement('canvas');cv.width=cv.height=192;
-   const cx=cv.getContext('2d');cx.fillStyle='#111';cx.font='bold 104px system-ui';
+   const cv=document.createElement('canvas');cv.width=cv.height=240;
+   const cx=cv.getContext('2d');cx.scale(1.25,1.25);cx.fillStyle='#111';cx.font='bold 104px system-ui';
    cx.textAlign='center';cx.textBaseline='middle';cx.fillText(String(v),96,100);
    const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
-   const mesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(.0042,.0042),
+   const mesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(.0042*1.15,.0042*1.15),
     signMat(new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.FrontSide})),
     Math.max(1,list.length));
    place(mesh,list,.026,.17);}
   // Pictogramas DGT en lienzo (una textura por tipo/variante, instanciado):
   // obligación azul, prohibición giro, peligro triangular e indicación.
   const signTex=draw=>{const cv=document.createElement('canvas');
-   cv.width=cv.height=256;const c=cv.getContext('2d');c.scale(2,2);draw(c);
+   cv.width=cv.height=320;const c=cv.getContext('2d');c.scale(2.5,2.5);draw(c);
    const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;};
   const arrowDraw=(c,x,y,ang,len=42,w=13,color='#fff')=>{
    c.save();c.translate(x,y);c.rotate(ang);c.fillStyle=color;
@@ -2043,19 +2118,19 @@ async function init(){
    for(const it of list){const k=keyOf(it);
     if(!byKey.has(k))byKey.set(k,[]);byKey.get(k).push(it);}
    for(const[k,group]of byKey){if(!TEX[k])continue;
-    const geo=new THREE.PlaneGeometry(.0078,.0078); // 78 cm: letra legible en 1ª persona
+    const geo=new THREE.PlaneGeometry(.0078*1.15,.0078*1.15); // 78→89,7 cm (+15 %)
     place(basic(geo,0x8a8f94,group.length),flipped(group),.026,.09);
     const mesh=new THREE.InstancedMesh(geo,
      signMat(new THREE.MeshBasicMaterial({map:signTex(TEX[k]),transparent:true,
       side:THREE.FrontSide})),Math.max(1,group.length));
     place(mesh,group,.026,.14);
     if(group[0].island){ // dos patas cortas en la isleta, sin poste alto
-     const leg=new THREE.InstancedMesh(new THREE.CylinderGeometry(.00045,.00045,.010,6),
+     const leg=new THREE.InstancedMesh(new THREE.CylinderGeometry(.00045,.00045,.0115,6),
       new THREE.MeshLambertMaterial({color:0x555555}),group.length*2);
      group.forEach((it,i)=>{const y=groundY(it.x,it.z)+deckLiftAt(it.x,it.z);
       const rx=it.fz,rz=-it.fx;
-      [-.55,.55].forEach((off,j)=>{
-       m.compose(new THREE.Vector3((it.x+rx*off)*S,y+.005,(it.z+rz*off)*S),
+      [-.63,.63].forEach((off,j)=>{
+       m.compose(new THREE.Vector3((it.x+rx*off)*S,y+.00575,(it.z+rz*off)*S),
         new THREE.Quaternion(),one);leg.setMatrixAt(i*2+j,m);});});
      leg.instanceMatrix.needsUpdate=true;layers.vertical.add(leg);}}};
   canvasSigns(items.giratorio,()=>'giratorio');
@@ -2088,9 +2163,9 @@ async function init(){
   {const extraTex=it=>{
     const big=['S-200','S-203','S-220','S-300','S-700'].includes(it.code);
     const cv=document.createElement('canvas');
-    cv.width=big?640:384;cv.height=it.island?440:(big?640:384);
-    const c=cv.getContext('2d');c.scale(2,2);
-    const W=cv.width/2,H=cv.height/2;
+    cv.width=big?800:480;cv.height=it.island?550:(big?800:480);
+    const c=cv.getContext('2d');c.scale(2.5,2.5);
+    const W=cv.width/2.5,H=cv.height/2.5;
     const lines=String(it.label||'').split('|').filter(Boolean);
     const text=(t,x,y,size,color='#111',weight='bold')=>{
      c.fillStyle=color;c.font=weight+' '+size+'px system-ui';
@@ -2191,12 +2266,21 @@ async function init(){
     if(!byKey.has(k))byKey.set(k,[]);byKey.get(k).push(it);}
    for(const group of byKey.values()){
     const big=['S-200','S-203','S-220','S-300','S-700'].includes(group[0].code);
-    const geo=group[0].island?new THREE.PlaneGeometry(.016,.011):new THREE.PlaneGeometry(big?.0135:.0088,big?.0135:.0088);
+    const geo=group[0].island?new THREE.PlaneGeometry(.016*1.15,.011*1.15):new THREE.PlaneGeometry((big?.0135:.0088)*1.15,(big?.0135:.0088)*1.15);
     place(basic(geo,0x8a8f94,group.length),flipped(group),.026,.09);
     const mesh=new THREE.InstancedMesh(geo,
      signMat(new THREE.MeshBasicMaterial({map:extraTex(group[0]),transparent:true,
       side:THREE.FrontSide})),Math.max(1,group.length));
-    place(mesh,group,.026,.14);}}
+    place(mesh,group,.026,.14);
+    if(group[0].island){ // patas del panel de salidas ampliado
+     const leg=new THREE.InstancedMesh(new THREE.CylinderGeometry(.00045,.00045,.0082,6),
+      new THREE.MeshLambertMaterial({color:0x555555}),group.length*2);
+     group.forEach((it,i)=>{const y=groundY(it.x,it.z)+deckLiftAt(it.x,it.z);
+      const rx=it.fz,rz=-it.fx;
+      [-.63,.63].forEach((off,j)=>{
+       m.compose(new THREE.Vector3((it.x+rx*off)*S,y+.0041,(it.z+rz*off)*S),
+        new THREE.Quaternion(),one);leg.setMatrixAt(i*2+j,m);});});
+     leg.instanceMatrix.needsUpdate=true;layers.vertical.add(leg);}}}
 }
  // ===== Sistema semafórico de circulación =====
  // 128 puntos OSM -> cruces por proximidad (enlace simple 40 m). Cada semáforo
@@ -2386,7 +2470,7 @@ async function init(){
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  buildRoadIndex(data); // índice semántico Profe sobre la geometría final
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual) flechitas de orientación por carril y combos de giro izquierda/recto/derecha por carril en la planta (próximo cruce en ámbar con distancia y movimientos de mi carril) para orientarse y saber cuándo girar en primera persona; carrocería fina estilo GT elegante con capó inclinado subido, frontal/trasera afinados (faros rasgados, pilotos redondos, difusor y escapes), pilares/esquinas de ventana más finos y espejos laterales modernos de carcasa ovalada baja en la base del pilar A/esquina de la puerta (posición de los círculos de Samuel), al color de la carrocería y orientados al conductor para verlos girando la cabeza sin tapar pantallas; detalles finos de carrocería (nervios del capó, juntas de puerta, matrículas, reflectores, spoiler y llantas de radios) y cabeza 3D flotante transparente en la posición y altura del piloto sentado, que gira mirando hacia donde mira la cámara sin tapar la vista; espejos laterales un poco más hacia el habitáculo (rayas verdes de Samuel en planta, no sobre el capó) y ajuste horizontal del asiento/cabeza hacia los lados (±10 cm, guardado) en el panel Vista; mensajes de acción del cuadro y la computadora parpadean al aparecer/cambiar (urgente frenar en rojo-ámbar con recordatorio, texto siempre legible); paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual) flechitas de orientación por carril y combos de giro izquierda/recto/derecha por carril en la planta (próximo cruce en ámbar con distancia y movimientos de mi carril) para orientarse y saber cuándo girar en primera persona; carrocería fina estilo GT elegante con capó inclinado subido, frontal/trasera afinados (faros rasgados, pilotos redondos, difusor y escapes), pilares/esquinas de ventana más finos y espejos laterales modernos de carcasa ovalada baja en la base del pilar A/esquina de la puerta (posición de los círculos de Samuel), al color de la carrocería y orientados al conductor para verlos girando la cabeza sin tapar pantallas; detalles finos de carrocería (nervios del capó, juntas de puerta, matrículas, reflectores, spoiler y llantas de radios) y cabeza 3D flotante transparente en la posición y altura del piloto sentado, que gira mirando hacia donde mira la cámara sin tapar la vista; espejos laterales un poco más hacia el habitáculo (rayas verdes de Samuel en planta, no sobre el capó) y ajuste horizontal del asiento/cabeza hacia los lados (±10 cm, guardado) en el panel Vista; mensajes de acción del cuadro y la computadora parpadean al aparecer/cambiar (urgente frenar en rojo-ámbar con recordatorio, texto siempre legible); paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas; pasos de rueda reparados en las 4 llantas con aleta y paso recortado, y todas las señales verticales +15 % (letras y direcciones de glorieta más visibles, esquinas fuera de calzada) · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
@@ -2439,9 +2523,26 @@ const M=m=>m*S;
   panel(.025,.10,.42,trimM,sx*.905,.70,-.88); // toma lateral trasera GT
   panel(.02,.018,.40,chromeM,sx*.91,.76,-.88); // filete de la toma
   panel(.07,.16,2.16,darkRedM,sx*.865,.36,0); // talonera bajo puertas
-  for(const wz of[1.45,-1.45]){ // labio de paso de rueda
-   const arch=new THREE.Mesh(new THREE.TorusGeometry(M(.375),M(.032),6,18,Math.PI),trimM);
-   arch.rotation.y=Math.PI/2;arch.position.set(sx*M(.895),M(.34),M(wz));car.add(arch);}}
+  for(const wz of[1.45,-1.45]){ // paso de rueda reparado (v5.11, marca verde)
+   // Aleta lateral completa entre puerta y aleta extrema, con el paso
+   // recortado en arco sobre la llanta: antes quedaba el hueco abierto
+   // y solo el labio flotando. Fondo oscuro de paso tras el neumático.
+   const sh=new THREE.Shape();
+   sh.moveTo(M(-.37),M(.30));sh.lineTo(M(-.37),M(.88));
+   sh.lineTo(M(.37),M(.88));sh.lineTo(M(.37),M(.30));
+   sh.lineTo(M(.373),M(.30));
+   sh.absarc(0,M(.34),M(.375),-0.107,Math.PI+0.107,false);
+   sh.closePath();
+   const fenderM=redM.clone();fenderM.side=THREE.DoubleSide;
+   const fender=new THREE.Mesh(
+    new THREE.ExtrudeGeometry(sh,{depth:M(.06),bevelEnabled:false,curveSegments:24}),fenderM);
+   fender.rotation.y=sx>0?Math.PI/2:-Math.PI/2;
+   fender.position.set(sx*M(.84),0,M(wz));car.add(fender);
+   const linerM=trimM.clone();linerM.side=THREE.DoubleSide;
+   const liner=new THREE.Mesh(new THREE.CircleGeometry(M(.37),24),linerM);
+   liner.rotation.y=Math.PI/2;liner.position.set(sx*M(.69),M(.34),M(wz));car.add(liner);
+   const arch=new THREE.Mesh(new THREE.TorusGeometry(M(.385),M(.028),6,24,Math.PI),trimM);
+   arch.rotation.y=Math.PI/2;arch.position.set(sx*M(.90),M(.34),M(wz));car.add(arch);}}
  // Detalles finos de carrocería (v5.6): nervios del capó, juntas de
  // puerta, filete bajo talonera, matrículas y reflectores. Todo a ras
  // de los paneles existentes, sin piezas flotantes ni bloques gruesos.
