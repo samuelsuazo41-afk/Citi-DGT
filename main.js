@@ -152,7 +152,7 @@ function buildRoadIndex(data){roadSegs=[];roadGrid=new Map();
 function buildSignGrid(){signGrid=new Map();
  for(const it of signRegistry)gridAdd(signGrid,it.x,it.z,it);
  if(window.__citiProfe)window.__citiProfe.signs=signRegistry.length;}
-const signMats=[]; const signMat=m=>{m.userData.base=m.color.clone();m.color.copy(m.userData.base).multiplyScalar(1.12);signMats.push(m);return m;};
+const signMats=[]; const signMat=m=>{m.userData.base=m.color.clone();m.color.copy(m.userData.base).multiplyScalar(1.18);signMats.push(m);return m;};
 let relief=null; const buildingPolys=[]; const bGrid=new Map();
 function groundY(x,z){ // metros locales -> altura visual en unidades
  if(!relief) return 0; const {grid,elev_m}=relief; const min=Math.min(...elev_m);
@@ -1811,16 +1811,21 @@ async function init(){
    it.code=k==='noturn'?(it.v==='left'?'R-302':'R-303'):
     k==='curve'?String(it.v).split('-').slice(0,2).join('-'):
     k==='slope'?String(it.v).split('-').slice(0,2).join('-'):codeOf[k];}
-  // v5.11: todas las caras verticales +15 % (Samuel: aprender señales,
-  // en especial letras/direcciones de glorieta). Dimensiones reales de
-  // cada cara para apilar sin solapes y auditar esquinas fuera de calzada.
-  const SIGN_SCALE=1.15;
+  // v5.12: sobre el +15 % de v5.11, +5 % general adicional y +10 % en
+  // rotonda/dirección con letras (Samuel: visibilidad perfecta para
+  // aprender). Dimensiones reales de cada cara para apilar sin solapes
+  // y auditar esquinas fuera de calzada.
+  const SIGN_SCALE=1.15*1.05,DIR_SCALE=1.15*1.10;
+  const DIR_CODES=['S-200','S-203','S-220','S-250','S-260','S-300','S-700'];
   for(const[k,list]of Object.entries(items))for(const it of list){
    const big=['S-200','S-203','S-220','S-300','S-700'].includes(it.code);
-   const dims=it.island?[1.6,1.1]:k==='extra'?(big?[1.35,1.35]:[.88,.88]):
-    k==='stop'||k==='speed'||k==='noentry'?[.64,.64]:
-    k==='give_way'?[.72,.64]:[.78,.78];
-   it.faceW=dims[0]*SIGN_SCALE;it.faceH=dims[1]*SIGN_SCALE;it.bigPanel=k==='extra'&&big&&!it.island;}
+   const dir=it.island||DIR_CODES.includes(it.code);
+   // dims incluye halo/silueta: lo auditado es todo lo que se dibuja.
+   const dims=it.island?[1.664,1.144]:k==='extra'?(big?[1.404,1.404]:[.915,.915]):
+    k==='stop'||k==='speed'||k==='noentry'?[.79,.79]:
+    k==='give_way'?[.90,.80]:[.78,.78];
+   const sc=dir?DIR_SCALE:SIGN_SCALE;
+   it.faceW=dims[0]*sc;it.faceH=dims[1]*sc;it.bigPanel=k==='extra'&&big&&!it.island;}
   const allItems=Object.values(items).flat();
   signRegistry=allItems;buildSignGrid(); // registro semántico Profe: código/posición/cara consultables
   const codeCounts={};for(const it of allItems)codeCounts[it.code]=(codeCounts[it.code]||0)+1;
@@ -1838,7 +1843,7 @@ async function init(){
    if(!pole){pole={x:it.x,z:it.z,fx:it.fx,fz:it.fz,slots:[1,0],members:[],noJoin:!!it.bigPanel};
     poles.push(pole);it.slot=0;}
    it.x=pole.x;it.z=pole.z;it.pole=pole;pole.members.push(it);}
-  // Centros según altura real de cada cara +15 %: hueco de 7 cm entre
+  // Centros según altura real de cada cara v5.12: hueco de 7 cm entre
   // señales apiladas y borde inferior nunca por debajo de 1,15 m.
   for(const pole of poles){
    pole.poleH=2.9;
@@ -1896,7 +1901,7 @@ async function init(){
       if(clearAt(x,z)){pole.x=x;pole.z=z;for(const m of pole.members){m.x=x;m.z=z;}done=true;break;}}
     pole.cleared=done;}
    window.__citiVertical.polesInRoad=poles.filter(q=>!clearAt(q.x,q.z)).length;
-   // Con caras +15 % no basta el poste: ninguna esquina de ninguna
+   // Con caras v5.12 no basta el poste: ninguna esquina de ninguna
    // cara (muestreada en 5 puntos) puede invadir la envolvente de una
    // calzada ni un edificio. Si invade, el poste retrocede/se abre por
    // la acera lo mínimo posible; los paneles de isleta ya van dentro.
@@ -1947,12 +1952,12 @@ async function init(){
    window.__citiVertical.faceInRoad=poles.filter(q=>q.faceBad).length;
    window.__citiVertical.movedFacePoles=movedFacePoles;
    window.__citiVertical.maxFaceMove=+maxFaceMove.toFixed(2);
-   window.__citiVertical.signScale=1.15;}
+   window.__citiVertical.signScale=SIGN_SCALE;window.__citiVertical.dirScale=DIR_SCALE;}
   if(window.__citiSignaling)Object.assign(window.__citiSignaling,
    {stopSigns:items.stop.length,yieldSigns:items.give_way.length,
     speedSigns:items.speed.length,noEntrySigns:items.noentry.length});
   const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0004,.0004,.028,6),
-   new THREE.MeshLambertMaterial({color:0x777777}),Math.max(1,poles.length));
+   new THREE.MeshLambertMaterial({color:0x4d565e}),Math.max(1,poles.length));
   const m=new THREE.Matrix4(),one=new THREE.Vector3(1,1,1);
   poles.forEach((q,i)=>{const y=groundY(q.x,q.z)+deckLiftAt(q.x,q.z);
    const h=(q.poleH||2.9)*S;
@@ -1961,7 +1966,7 @@ async function init(){
    pole.setMatrixAt(i,m);});
   layers.vertical.add(pole);
   const shapeGeo=(pts)=>{const sh=new THREE.Shape();
-   pts.forEach((q,i)=>i?sh.lineTo(q[0]*1.15*S,q[1]*1.15*S):sh.moveTo(q[0]*1.15*S,q[1]*1.15*S));
+   pts.forEach((q,i)=>i?sh.lineTo(q[0]*SIGN_SCALE*S,q[1]*SIGN_SCALE*S):sh.moveTo(q[0]*SIGN_SCALE*S,q[1]*SIGN_SCALE*S));
    return new THREE.ShapeGeometry(sh);};
   const oct=[];for(let i=0;i<8;i++){const a=Math.PI/8+i*Math.PI/4;
    oct.push([Math.cos(a)*.32,Math.sin(a)*.32]);}
@@ -1974,64 +1979,64 @@ async function init(){
   const basic=(geo,color,n)=>new THREE.InstancedMesh(geo,
    signMat(new THREE.MeshBasicMaterial({color,side:THREE.FrontSide})),Math.max(1,n));
   const tri=[[-.36,.30],[0,-.34],[.36,.30]]; // CCW: cara hacia el conductor
-  const discGeo=new THREE.CircleGeometry(.0032*1.15,20);
+  const discGeo=new THREE.CircleGeometry(.0032*SIGN_SCALE,20);
   // Dorso gris: desde detrás solo se ve el reverso y el poste, nunca
   // el número espejado ni el poste atravesando la cara del conductor.
   const flipped=list=>list.map(it=>({...it,fx:-it.fx,fz:-it.fz}));
-  place(basic(shapeGeo(oct),0x8a8f94,items.stop.length),flipped(items.stop),.026,.09);
-  place(basic(shapeGeo(tri),0x8a8f94,items.give_way.length),flipped(items.give_way),.026,.09);
-  place(basic(discGeo,0x8a8f94,items.noentry.length),flipped(items.noentry),.026,.09);
-  place(basic(discGeo,0x8a8f94,items.speed.length),flipped(items.speed),.026,.09);
+  place(basic(shapeGeo(oct),0x9aa1a8,items.stop.length),flipped(items.stop),.026,.09);
+  place(basic(shapeGeo(tri),0x9aa1a8,items.give_way.length),flipped(items.give_way),.026,.09);
+  place(basic(discGeo,0x9aa1a8,items.noentry.length),flipped(items.noentry),.026,.09);
+  place(basic(discGeo,0x9aa1a8,items.speed.length),flipped(items.speed),.026,.09);
   // Halo blanco retrorreflectante: despega la señal de cielo/edificios/noche
  // sin cambiar el pictograma oficial (rojo/azul/amarillo saturados).
- place(basic(shapeGeo(oct.map(q=>[q[0]*1.16,q[1]*1.16])),0xffffff,items.stop.length),items.stop,.026,.100);
- place(basic(shapeGeo(tri.map(q=>[q[0]*1.18,q[1]*1.18-.02])),0xffffff,items.give_way.length),items.give_way,.026,.100);
- place(basic(new THREE.CircleGeometry(.00375*1.15,24),0xffffff,items.noentry.length),items.noentry,.026,.100);
- place(basic(new THREE.CircleGeometry(.00375*1.15,24),0xffffff,items.speed.length),items.speed,.026,.100);
+ place(basic(shapeGeo(oct.map(q=>[q[0]*1.23,q[1]*1.23])),0xffffff,items.stop.length),items.stop,.026,.100);
+ place(basic(shapeGeo(tri.map(q=>[q[0]*1.25,q[1]*1.25-.02])),0xffffff,items.give_way.length),items.give_way,.026,.100);
+ place(basic(new THREE.CircleGeometry(.00395*SIGN_SCALE,24),0xffffff,items.noentry.length),items.noentry,.026,.100);
+ place(basic(new THREE.CircleGeometry(.00395*SIGN_SCALE,24),0xffffff,items.speed.length),items.speed,.026,.100);
  place(basic(shapeGeo(oct),0xe30613,items.stop.length),items.stop);
   place(basic(shapeGeo(oct.map(q=>[q[0]*.82,q[1]*.82])),0xffffff,items.stop.length),items.stop,.026,.14);
   place(basic(shapeGeo(tri),0xe30613,items.give_way.length),items.give_way);
   place(basic(shapeGeo(tri.map(q=>[q[0]*.68,q[1]*.68+.05])),0xffffff,items.give_way.length),items.give_way,.026,.14);
   place(basic(discGeo,0xe30613,items.noentry.length),items.noentry);
-  place(basic(new THREE.PlaneGeometry(.0048*1.15,.0013*1.15),0xffffff,items.noentry.length),items.noentry,.026,.14);
+  place(basic(new THREE.PlaneGeometry(.0048*SIGN_SCALE,.0013*SIGN_SCALE),0xffffff,items.noentry.length),items.noentry,.026,.14);
   // Límite: disco blanco + anillo rojo + número (textura por valor)
   place(basic(discGeo,0xffffff,items.speed.length),items.speed);
-  place(basic(new THREE.RingGeometry(.00245*1.15,.0032*1.15,24),0xe30613,items.speed.length),items.speed,.026,.14);
+  place(basic(new THREE.RingGeometry(.00245*SIGN_SCALE,.0032*SIGN_SCALE,24),0xe30613,items.speed.length),items.speed,.026,.14);
   const bySpeed=new Map();
   items.speed.forEach(it=>{if(!bySpeed.has(it.v))bySpeed.set(it.v,[]);
    bySpeed.get(it.v).push(it);});
   for(const [v,list] of bySpeed){
-   const cv=document.createElement('canvas');cv.width=cv.height=240;
-   const cx=cv.getContext('2d');cx.scale(1.25,1.25);cx.fillStyle='#111';cx.font='bold 104px system-ui';
+   const cv=document.createElement('canvas');cv.width=cv.height=288;
+   const cx=cv.getContext('2d');cx.scale(1.5,1.5);cx.fillStyle='#111';cx.font='bold 104px system-ui';
    cx.textAlign='center';cx.textBaseline='middle';cx.fillText(String(v),96,100);
-   const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
-   const mesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(.0042*1.15,.0042*1.15),
+   const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=16;
+   const mesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(.0042*SIGN_SCALE,.0042*SIGN_SCALE),
     signMat(new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.FrontSide})),
     Math.max(1,list.length));
    place(mesh,list,.026,.17);}
   // Pictogramas DGT en lienzo (una textura por tipo/variante, instanciado):
   // obligación azul, prohibición giro, peligro triangular e indicación.
   const signTex=draw=>{const cv=document.createElement('canvas');
-   cv.width=cv.height=320;const c=cv.getContext('2d');c.scale(2.5,2.5);draw(c);
-   const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;};
+   cv.width=cv.height=384;const c=cv.getContext('2d');c.scale(3,3);draw(c);
+   const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=16;return t;};
   const arrowDraw=(c,x,y,ang,len=42,w=13,color='#fff')=>{
    c.save();c.translate(x,y);c.rotate(ang);c.fillStyle=color;
    c.fillRect(-w/2,-len/2,w,len*.62);
    c.beginPath();c.moveTo(0,-len/2-14);c.lineTo(w*1.15,-len/2+12);
    c.lineTo(-w*1.15,-len/2+12);c.closePath();c.fill();c.restore();};
   const blueDisc=(c)=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,63,0,7);c.fill();
-   c.fillStyle='#004b9b';c.beginPath();c.arc(64,64,59,0,7);c.fill();
-   c.strokeStyle='#111';c.lineWidth=3;c.beginPath();c.arc(64,64,61,0,7);c.stroke();
-   c.strokeStyle='#fff';c.lineWidth=5;c.beginPath();c.arc(64,64,54,0,7);c.stroke();};
+   c.fillStyle='#004b9b';c.beginPath();c.arc(64,64,58,0,7);c.fill();
+   c.strokeStyle='#0a0d10';c.lineWidth=5;c.beginPath();c.arc(64,64,60,0,7);c.stroke();
+   c.strokeStyle='#fff';c.lineWidth=6;c.beginPath();c.arc(64,64,52,0,7);c.stroke();};
   const blueSquare=c=>{c.fillStyle='#fff';c.fillRect(1,1,126,126);
-   c.fillStyle='#004b9b';c.fillRect(5,5,118,118);
-   c.strokeStyle='#111';c.lineWidth=3;c.strokeRect(3,3,122,122);
-   c.strokeStyle='#fff';c.lineWidth=5;c.strokeRect(10,10,108,108);};
+   c.fillStyle='#004b9b';c.fillRect(6,6,116,116);
+   c.strokeStyle='#0a0d10';c.lineWidth=5;c.strokeRect(4,4,120,120);
+   c.strokeStyle='#fff';c.lineWidth=6;c.strokeRect(11,11,106,106);};
   const dangerTri=c=>{c.fillStyle='#fff';c.beginPath();
-   c.moveTo(64,4);c.lineTo(126,116);c.lineTo(2,116);c.closePath();c.fill();
-   c.strokeStyle='#111';c.lineWidth=4;c.stroke();
-   c.beginPath();c.moveTo(64,10);c.lineTo(120,111);c.lineTo(8,111);c.closePath();
-   c.fillStyle='#fff';c.fill();c.strokeStyle='#e30613';c.lineWidth=14;c.stroke();};
+   c.moveTo(64,3);c.lineTo(127,117);c.lineTo(1,117);c.closePath();c.fill();
+   c.strokeStyle='#0a0d10';c.lineWidth=5;c.stroke();
+   c.beginPath();c.moveTo(64,11);c.lineTo(119,110);c.lineTo(9,110);c.closePath();
+   c.fillStyle='#fff';c.fill();c.strokeStyle='#e30613';c.lineWidth=17;c.stroke();};
   const pedDraw=(c,x,y,s,color='#111')=>{c.fillStyle=color;c.strokeStyle=color;
    c.beginPath();c.arc(x,y-22*s,7*s,0,7);c.fill();c.lineWidth=7*s;c.lineCap='round';
    c.beginPath();c.moveTo(x,y-14*s);c.lineTo(x-3*s,y+8*s);
@@ -2051,11 +2056,11 @@ async function init(){
     arrowDraw(c,84,72,Math.PI/2,36,11);},
    'noturn-left':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,60,0,7);c.fill();
     arrowDraw(c,64,70,-Math.PI/2,42,13,'#111');
-    c.strokeStyle='#e30613';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();
+    c.strokeStyle='#e30613';c.lineWidth=16;c.beginPath();c.arc(64,64,53,0,7);c.stroke();
     c.beginPath();c.moveTo(24,104);c.lineTo(104,24);c.stroke();},
    'noturn-right':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,60,0,7);c.fill();
     arrowDraw(c,64,70,Math.PI/2,42,13,'#111');
-    c.strokeStyle='#e30613';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();
+    c.strokeStyle='#e30613';c.lineWidth=16;c.beginPath();c.arc(64,64,53,0,7);c.stroke();
     c.beginPath();c.moveTo(24,104);c.lineTo(104,24);c.stroke();},
    'giratorio':c=>{blueDisc(c);c.strokeStyle='#fff';c.lineWidth=11;
     c.beginPath();c.arc(64,64,30,Math.PI*.15,Math.PI*1.55);c.stroke();
@@ -2102,14 +2107,14 @@ async function init(){
    'slope-up':c=>{dangerTri(c);c.fillStyle='#111';c.beginPath();c.moveTo(28,98);c.lineTo(100,58);c.lineTo(100,98);c.closePath();c.fill();},
    'slope-down':c=>{dangerTri(c);c.fillStyle='#111';c.beginPath();c.moveTo(28,58);c.lineTo(100,98);c.lineTo(28,98);c.closePath();c.fill();},
    'narrow':c=>{dangerTri(c);c.strokeStyle='#111';c.lineWidth=9;c.beginPath();c.moveTo(38,104);c.lineTo(54,44);c.moveTo(90,104);c.lineTo(74,44);c.stroke();},
-   'noOvertake':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.fillStyle='#111';c.fillRect(28,52,26,34);c.fillStyle='#e30613';c.fillRect(74,52,26,34);c.strokeStyle='#e30613';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();},
+   'noOvertake':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.fillStyle='#111';c.fillRect(28,52,26,34);c.fillStyle='#e30613';c.fillRect(74,52,26,34);c.strokeStyle='#e30613';c.lineWidth=16;c.beginPath();c.arc(64,64,53,0,7);c.stroke();},
    'endSpeed':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.strokeStyle='#111';c.lineWidth=6;c.beginPath();c.arc(64,64,56,0,7);c.stroke();c.lineWidth=13;c.beginPath();c.moveTo(28,100);c.lineTo(100,28);c.stroke();},
    'endLiving':c=>{blueSquare(c);c.strokeStyle='#fff';c.lineWidth=7;c.beginPath();c.moveTo(24,58);c.lineTo(52,34);c.lineTo(80,58);c.stroke();c.strokeRect(32,58,40,34);pedDraw(c,94,72,.72,'#fff');c.strokeStyle='#e30613';c.lineWidth=11;c.beginPath();c.moveTo(18,110);c.lineTo(110,18);c.stroke();},
    'parking':c=>{blueSquare(c);c.fillStyle='#fff';c.font='bold 76px system-ui';c.textAlign='center';c.fillText('P',64,88);},
    'loading':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,52,42,0,7);c.fill();c.strokeStyle='#e30613';c.lineWidth=12;c.beginPath();c.arc(64,52,38,0,7);c.stroke();c.beginPath();c.moveTo(36,80);c.lineTo(92,24);c.stroke();c.fillStyle='#fff';c.fillRect(14,98,100,24);c.strokeStyle='#111';c.lineWidth=3;c.strokeRect(14,98,100,24);c.fillStyle='#111';c.font='bold 17px system-ui';c.textAlign='center';c.fillText('CARGA',64,116);},
-   'blueZone':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.strokeStyle='#e30613';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();c.fillStyle='#004b9b';c.fillRect(34,34,60,60);c.fillStyle='#fff';c.font='bold 44px system-ui';c.textAlign='center';c.fillText('P',64,80);},
-   'noStop':c=>{c.fillStyle='#004b9b';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.strokeStyle='#e30613';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();c.beginPath();c.moveTo(26,102);c.lineTo(102,26);c.moveTo(26,26);c.lineTo(102,102);c.stroke();},
-   'noPark':c=>{c.fillStyle='#004b9b';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.strokeStyle='#e30613';c.lineWidth=13;c.beginPath();c.arc(64,64,54,0,7);c.stroke();c.beginPath();c.moveTo(26,102);c.lineTo(102,26);c.stroke();},
+   'blueZone':c=>{c.fillStyle='#fff';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.strokeStyle='#e30613';c.lineWidth=16;c.beginPath();c.arc(64,64,53,0,7);c.stroke();c.fillStyle='#004b9b';c.fillRect(34,34,60,60);c.fillStyle='#fff';c.font='bold 44px system-ui';c.textAlign='center';c.fillText('P',64,80);},
+   'noStop':c=>{c.fillStyle='#004b9b';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.strokeStyle='#e30613';c.lineWidth=16;c.beginPath();c.arc(64,64,53,0,7);c.stroke();c.beginPath();c.moveTo(26,102);c.lineTo(102,26);c.moveTo(26,26);c.lineTo(102,102);c.stroke();},
+   'noPark':c=>{c.fillStyle='#004b9b';c.beginPath();c.arc(64,64,60,0,7);c.fill();c.strokeStyle='#e30613';c.lineWidth=16;c.beginPath();c.arc(64,64,53,0,7);c.stroke();c.beginPath();c.moveTo(26,102);c.lineTo(102,26);c.stroke();},
    'busLane':c=>{blueSquare(c);c.fillStyle='#fff';c.fillRect(24,30,80,52);c.fillStyle='#004b9b';c.fillRect(32,38,64,24);c.fillStyle='#fff';c.font='bold 24px system-ui';c.textAlign='center';c.fillText('BUS',64,108);},
    'bikeLane':c=>{blueDisc(c);c.strokeStyle='#fff';c.lineWidth=7;c.beginPath();c.arc(42,82,17,0,7);c.arc(88,82,17,0,7);c.stroke();c.beginPath();c.moveTo(42,82);c.lineTo(62,52);c.lineTo(88,82);c.lineTo(58,82);c.lineTo(48,58);c.stroke();},
    'motoPark':c=>{blueSquare(c);c.fillStyle='#fff';c.font='bold 58px system-ui';c.textAlign='center';c.fillText('P',64,72);c.font='bold 22px system-ui';c.fillText('MOTO',64,104);}};
@@ -2118,8 +2123,8 @@ async function init(){
    for(const it of list){const k=keyOf(it);
     if(!byKey.has(k))byKey.set(k,[]);byKey.get(k).push(it);}
    for(const[k,group]of byKey){if(!TEX[k])continue;
-    const geo=new THREE.PlaneGeometry(.0078*1.15,.0078*1.15); // 78→89,7 cm (+15 %)
-    place(basic(geo,0x8a8f94,group.length),flipped(group),.026,.09);
+    const geo=new THREE.PlaneGeometry(.0078*SIGN_SCALE,.0078*SIGN_SCALE); // 78→94,2 cm
+    place(basic(geo,0x9aa1a8,group.length),flipped(group),.026,.09);
     const mesh=new THREE.InstancedMesh(geo,
      signMat(new THREE.MeshBasicMaterial({map:signTex(TEX[k]),transparent:true,
       side:THREE.FrontSide})),Math.max(1,group.length));
@@ -2178,15 +2183,15 @@ async function init(){
      if(line)text(line,x,yy,size,color);return yy;};
     if(it.island){
      c.fillStyle='#fff';c.fillRect(3,3,W-6,H-6);
-     c.strokeStyle='#111';c.lineWidth=7;c.strokeRect(6,6,W-12,H-12);
+     c.strokeStyle='#0a0d10';c.lineWidth=9;c.strokeRect(6,6,W-12,H-12);
      c.fillStyle='#004b9b';c.fillRect(6,6,W-12,44);
-     text('SALIDAS →',W/2,29,30,'#fff');
+     text('SALIDAS →',W/2,29,33,'#fff');
      let yy=86;
-     for(const line of lines.slice(0,4)){text(line,W/2,yy,34);yy+=42;}
+     for(const line of lines.slice(0,4)){text(line,W/2,yy,37);yy+=42;}
     }else if(it.code==='S-200'){
      c.fillStyle='#fff';c.fillRect(4,4,W-8,H-8);
-     c.strokeStyle='#111';c.lineWidth=6;c.strokeRect(7,7,W-14,H-14);
-     text('GLORIETA',W/2,28,31);
+     c.strokeStyle='#0a0d10';c.lineWidth=8;c.strokeRect(7,7,W-14,H-14);
+     text('GLORIETA',W/2,28,34);
      const cx=W/2,cy=150,R=62;
      c.strokeStyle='#333';c.lineWidth=24;c.beginPath();c.arc(cx,cy,R,0,7);c.stroke();
      c.strokeStyle='#fff';c.lineWidth=3;c.setLineDash([8,7]);
@@ -2203,18 +2208,18 @@ async function init(){
       const x2=cx+Math.cos(a)*(R+34),y2=cy+Math.sin(a)*(R+34);
       c.strokeStyle='#333';c.lineWidth=16;c.beginPath();
       c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();
-      c.fillStyle='#004b9b';c.beginPath();c.arc(x2,y2,17,0,7);c.fill();
-      text(String(i+1),x2,y2,22,'#fff');});
+      c.fillStyle='#004b9b';c.beginPath();c.arc(x2,y2,18,0,7);c.fill();c.strokeStyle='#fff';c.lineWidth=3;c.stroke();
+      text(String(i+1),x2,y2,24,'#fff');});
      let yy=252;
-     for(const line of lines.slice(0,4)){text(line,W/2,yy,23);yy+=25;}
+     for(const line of lines.slice(0,4)){text(line,W/2,yy,25);yy+=25;}
     }else if(it.code==='S-203'||it.code==='S-260'){
      c.fillStyle='#fff';c.fillRect(4,4,W-8,H-8);
-     c.strokeStyle='#111';c.lineWidth=6;c.strokeRect(7,7,W-14,H-14);
-     text(it.code==='S-203'?'CARRIL GLORIETA':'CARRILES',W/2,34,27);
+     c.strokeStyle='#0a0d10';c.lineWidth=8;c.strokeRect(7,7,W-14,H-14);
+     text(it.code==='S-203'?'CARRIL GLORIETA':'CARRILES',W/2,34,29);
      arrowDraw(c,W*.32,150,-.5,86,22,'#111');
      arrowDraw(c,W*.68,150,0,86,22,'#111');
-     text(lines[0]||'1ª',W*.32,238,28);text(lines[1]||'2ª-3ª',W*.68,238,28);
-     text('derecha · interior',W/2,282,21,'#555');
+     text(lines[0]||'1ª',W*.32,238,31);text(lines[1]||'2ª-3ª',W*.68,238,31);
+     text('derecha · interior',W/2,282,23,'#333');
     }else if(['S-220','S-250','S-300','S-320','S-520','S-700','S-720','S-730','S-750','S-770'].includes(it.code)){
      c.fillStyle=it.code==='S-720'||it.code==='S-730'?'#e8f3e8':'#fff';
      c.fillRect(4,4,W-8,H-8);c.strokeStyle='#111';c.lineWidth=6;
@@ -2258,16 +2263,21 @@ async function init(){
      wrap(lines.join(' ')||it.code,W/2,H/2-16,32,126,'#fff');
     }
     c.fillStyle='#111';c.fillRect(0,H-30,W,30);
-    text(it.code,W/2,H-15,21,'#fff');
-    const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;};
+    text(it.code,W/2,H-15,23,'#fff');
+    const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=16;return t;};
    const byKey=new Map();
    for(const it of items.extra){
     const k=it.code+'|'+(it.label||'')+(it.island?'|isleta':'');
     if(!byKey.has(k))byKey.set(k,[]);byKey.get(k).push(it);}
    for(const group of byKey.values()){
     const big=['S-200','S-203','S-220','S-300','S-700'].includes(group[0].code);
-    const geo=group[0].island?new THREE.PlaneGeometry(.016*1.15,.011*1.15):new THREE.PlaneGeometry((big?.0135:.0088)*1.15,(big?.0135:.0088)*1.15);
-    place(basic(geo,0x8a8f94,group.length),flipped(group),.026,.09);
+    const sc=(group[0].island||DIR_CODES.includes(group[0].code))?DIR_SCALE:SIGN_SCALE;
+    const geo=group[0].island?new THREE.PlaneGeometry(.016*sc,.011*sc):new THREE.PlaneGeometry((big?.0135:.0088)*sc,(big?.0135:.0088)*sc);
+    place(basic(geo,0x9aa1a8,group.length),flipped(group),.026,.09);
+    // Silueta oscura 4 % mayor tras el panel: despega el blanco del
+    // cielo/edificios sin tocar el pictograma ni las letras.
+    const edge=group[0].island?new THREE.PlaneGeometry(.016*sc*1.04,.011*sc*1.04):new THREE.PlaneGeometry((big?.0135:.0088)*sc*1.04,(big?.0135:.0088)*sc*1.04);
+    place(basic(edge,0x14181c,group.length),group,.026,.115);
     const mesh=new THREE.InstancedMesh(geo,
      signMat(new THREE.MeshBasicMaterial({map:extraTex(group[0]),transparent:true,
       side:THREE.FrontSide})),Math.max(1,group.length));
@@ -2277,7 +2287,7 @@ async function init(){
       new THREE.MeshLambertMaterial({color:0x555555}),group.length*2);
      group.forEach((it,i)=>{const y=groundY(it.x,it.z)+deckLiftAt(it.x,it.z);
       const rx=it.fz,rz=-it.fx;
-      [-.63,.63].forEach((off,j)=>{
+      [-.70,.70].forEach((off,j)=>{
        m.compose(new THREE.Vector3((it.x+rx*off)*S,y+.0041,(it.z+rz*off)*S),
         new THREE.Quaternion(),one);leg.setMatrixAt(i*2+j,m);});});
      leg.instanceMatrix.needsUpdate=true;layers.vertical.add(leg);}}}
@@ -2470,7 +2480,7 @@ async function init(){
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  buildRoadIndex(data); // índice semántico Profe sobre la geometría final
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual) flechitas de orientación por carril y combos de giro izquierda/recto/derecha por carril en la planta (próximo cruce en ámbar con distancia y movimientos de mi carril) para orientarse y saber cuándo girar en primera persona; carrocería fina estilo GT elegante con capó inclinado subido, frontal/trasera afinados (faros rasgados, pilotos redondos, difusor y escapes), pilares/esquinas de ventana más finos y espejos laterales modernos de carcasa ovalada baja en la base del pilar A/esquina de la puerta (posición de los círculos de Samuel), al color de la carrocería y orientados al conductor para verlos girando la cabeza sin tapar pantallas; detalles finos de carrocería (nervios del capó, juntas de puerta, matrículas, reflectores, spoiler y llantas de radios) y cabeza 3D flotante transparente en la posición y altura del piloto sentado, que gira mirando hacia donde mira la cámara sin tapar la vista; espejos laterales un poco más hacia el habitáculo (rayas verdes de Samuel en planta, no sobre el capó) y ajuste horizontal del asiento/cabeza hacia los lados (±10 cm, guardado) en el panel Vista; mensajes de acción del cuadro y la computadora parpadean al aparecer/cambiar (urgente frenar en rojo-ámbar con recordatorio, texto siempre legible); paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas; pasos de rueda reparados en las 4 llantas con aleta y paso recortado, y todas las señales verticales +15 % (letras y direcciones de glorieta más visibles, esquinas fuera de calzada) · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual) flechitas de orientación por carril y combos de giro izquierda/recto/derecha por carril en la planta (próximo cruce en ámbar con distancia y movimientos de mi carril) para orientarse y saber cuándo girar en primera persona; carrocería fina estilo GT elegante con capó inclinado subido, frontal/trasera afinados (faros rasgados, pilotos redondos, difusor y escapes), pilares/esquinas de ventana más finos y espejos laterales modernos de carcasa ovalada baja en la base del pilar A/esquina de la puerta (posición de los círculos de Samuel), al color de la carrocería y orientados al conductor para verlos girando la cabeza sin tapar pantallas; detalles finos de carrocería (nervios del capó, juntas de puerta, matrículas, reflectores, spoiler y llantas de radios) y cabeza 3D flotante transparente en la posición y altura del piloto sentado, que gira mirando hacia donde mira la cámara sin tapar la vista; espejos laterales un poco más hacia el habitáculo (rayas verdes de Samuel en planta, no sobre el capó) y ajuste horizontal del asiento/cabeza hacia los lados (±10 cm, guardado) en el panel Vista; mensajes de acción del cuadro y la computadora parpadean al aparecer/cambiar (urgente frenar en rojo-ámbar con recordatorio, texto siempre legible); paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas; pasos de rueda reparados en las 4 llantas con aleta y paso recortado, y señales verticales +15 % y otro +5 % general (+10 % rotonda/dirección con letras), colores oficiales saturados con bordes/halos de máximo contraste y esquinas fuera de calzada · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
@@ -2714,7 +2724,7 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,driverSeat
   c.fillStyle='#fff';c.font='bold 54px system-ui';c.textAlign='center';
   c.fillText('0',185,168);c.fillText('D',470,150);
   c.font='24px system-ui';c.fillStyle='#9fd8d2';c.fillText('km/h',185,202);c.fillText('marcha',470,186);
-  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
+  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=16;
   // Cuadro vivo (v5.0): velocímetro de turismo 0-240 con aguja conectada
   // al acelerador (P.v), marcas de límites 30/40/50/100, límite vigente,
   // marcha P-R-N-D con consejo y rutina. Se repinta en stepCluster.
@@ -2740,7 +2750,7 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,driverSeat
   box(sg,.40,.012,.010,accent,0,-.108,-.020); // filete luminoso inferior
   const cv=document.createElement('canvas');cv.width=800;cv.height=384;
   const c=cv.getContext('2d');
-  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
+  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=16;
   teacherDraw=(kmh,gear)=>{
    if(PROFE.ready&&typeof drawProfeCanvas==='function'){drawProfeCanvas(c,800,384,kmh,gear);tex.needsUpdate=true;return;}
    c.fillStyle='#06251f';c.fillRect(0,0,800,384);
@@ -2966,7 +2976,7 @@ document.getElementById('vNight').onclick=e=>{night=!night;e.target.classList.to
  scene.background.set(night?0x14202e:0x9fd3e8);scene.fog.color.copy(scene.background);sun.intensity=night?.55:1.8;
  // Retrorreflexión: de noche la vertical devuelve la luz del faro y se
  // distingue mejor que de día; de día, realce suave anti-lavado.
- for(const m of signMats)m.color.copy(m.userData.base).multiplyScalar(night?1.5:1.12);};
+ for(const m of signMats)m.color.copy(m.userData.base).multiplyScalar(night?1.55:1.18);};
 const keymap={ArrowUp:'gas',KeyW:'gas',ArrowDown:'brake',KeyS:'brake',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Space:'brake'};
 addEventListener('keydown',e=>{const k=keymap[e.code];if(k){input[k]=1;if(driving)e.preventDefault();}});
 addEventListener('keyup',e=>{const k=keymap[e.code];if(k)input[k]=0;});
