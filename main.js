@@ -2979,7 +2979,7 @@ async function init(){
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  buildRoadIndex(data); // índice semántico Profe sobre la geometría final
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual) flechitas de orientación por carril y combos de giro izquierda/recto/derecha por carril en la planta (próximo cruce en ámbar con distancia y movimientos de mi carril) para orientarse y saber cuándo girar en primera persona; carrocería fina estilo GT elegante con capó inclinado subido, frontal/trasera afinados (faros rasgados, pilotos redondos, difusor y escapes), pilares/esquinas de ventana más finos y espejos laterales modernos de carcasa ovalada baja en la base del pilar A/esquina de la puerta (posición de los círculos de Samuel), al color de la carrocería y orientados al conductor para verlos girando la cabeza sin tapar pantallas; detalles finos de carrocería (nervios del capó, juntas de puerta, matrículas, reflectores, spoiler y llantas de radios) y cabeza 3D flotante transparente en la posición y altura del piloto sentado, que gira mirando hacia donde mira la cámara sin tapar la vista; espejos laterales un poco más hacia el habitáculo (rayas verdes de Samuel en planta, no sobre el capó) y ajuste horizontal del asiento/cabeza hacia los lados (±10 cm, guardado) en el panel Vista; mensajes de acción del cuadro y la computadora parpadean al aparecer/cambiar (urgente frenar en rojo-ámbar con recordatorio, texto siempre legible); paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas; pasos de rueda reparados en las 4 llantas con aleta y paso recortado, y señales verticales +15 % y otro +5 % general (+10 % rotonda/dirección con letras), colores oficiales saturados con bordes/halos de máximo contraste y esquinas fuera de calzada · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe) · capa de paradas de autobús: ${window.__citiBusStops?window.__citiBusStops.total:0} paradas OSM con nombre/líneas re-extraídos (A ${window.__citiBusStops?window.__citiBusStops.A:0} listas con zona reservada, B ${window.__citiBusStops?window.__citiBusStops.B:0} en carril/bahía, C ${window.__citiBusStops?window.__citiBusStops.C:0} a revisar sin pintar ni rutear), zona BUS de 20 m sin aparcamiento, bahía en margen o ensanche mínimo donde faltaba sitio y marquesina solo donde OSM dice shelter · carril compartido legal en ambos sentidos en ${window.__citiShared?window.__citiShared.roads:0} vías de un carril (Profe, combos, planta y grafo ya no lo tratan como sentido único) · grafo dirigido base desde la geometría final (${window.__citiGraph?window.__citiGraph.nodes:0} nodos, ${window.__citiGraph?window.__citiGraph.edges:0} aristas por sentido legal, paradas A/B como nodos) listo para el tráfico por capas · zonas de vida v5.14: ${window.__citiLife?window.__citiLife.zones:0} zonas cubriendo ${window.__citiLife?window.__citiLife.segmentsAssigned:0}/${window.__citiLife?window.__citiLife.segmentsTotal:0} segmentos, ${window.__citiLife?window.__citiLife.ready:0}/${window.__citiLife?window.__citiLife.places:0} lugares con acceso listo + ${window.__citiLife?window.__citiLife.portals:0} portales externos (Trueta, Estadi, Salt, Sant Feliu, Santa Coloma), ${window.__citiLife?window.__citiLife.gateways:0} puertas de zona en transiciones reales, vertical/horizontal específica por tipo de lugar y matriz origen-destino ${window.__citiLifeOD?window.__citiLifeOD.reachablePct:0}% alcanzable con escenarios escolar/punta/mercado/comercio/ocio/partido/sábado listos para actores (curado sobre OSM, no inventario oficial)`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual) flechitas de orientación por carril y combos de giro izquierda/recto/derecha por carril en la planta (próximo cruce en ámbar con distancia y movimientos de mi carril) para orientarse y saber cuándo girar en primera persona; carrocería fina estilo GT elegante con capó inclinado subido, frontal/trasera afinados (faros rasgados, pilotos redondos, difusor y escapes), pilares/esquinas de ventana más finos y espejos laterales modernos de carcasa ovalada baja en la base del pilar A/esquina de la puerta (posición de los círculos de Samuel), al color de la carrocería y orientados al conductor para verlos girando la cabeza sin tapar pantallas; detalles finos de carrocería (nervios del capó, juntas de puerta, matrículas, reflectores, spoiler y llantas de radios) y cabeza 3D flotante transparente en la posición y altura del piloto sentado, que gira mirando hacia donde mira la cámara sin tapar la vista; espejos laterales un poco más hacia el habitáculo (rayas verdes de Samuel en planta, no sobre el capó) y ajuste horizontal del asiento/cabeza hacia los lados (±10 cm, guardado) en el panel Vista; mensajes de acción del cuadro y la computadora parpadean al aparecer/cambiar (urgente frenar en rojo-ámbar con recordatorio, texto siempre legible); paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas; pasos de rueda reparados en las 4 llantas con aleta y paso recortado, y señales verticales +15 % y otro +5 % general (+10 % rotonda/dirección con letras), colores oficiales saturados con bordes/halos de máximo contraste y esquinas fuera de calzada · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe) · capa de paradas de autobús: ${window.__citiBusStops?window.__citiBusStops.total:0} paradas OSM con nombre/líneas re-extraídos (A ${window.__citiBusStops?window.__citiBusStops.A:0} listas con zona reservada, B ${window.__citiBusStops?window.__citiBusStops.B:0} en carril/bahía, C ${window.__citiBusStops?window.__citiBusStops.C:0} a revisar sin pintar ni rutear), zona BUS de 20 m sin aparcamiento, bahía en margen o ensanche mínimo donde faltaba sitio y marquesina solo donde OSM dice shelter · carril compartido legal en ambos sentidos en ${window.__citiShared?window.__citiShared.roads:0} vías de un carril (Profe, combos, planta y grafo ya no lo tratan como sentido único) · grafo dirigido base desde la geometría final (${window.__citiGraph?window.__citiGraph.nodes:0} nodos, ${window.__citiGraph?window.__citiGraph.edges:0} aristas por sentido legal, paradas A/B como nodos) listo para el tráfico por capas · coche v5.15 híbrido visibilidad: cabina alta (ojo 1,37 m, techo ~1,47 m, cintura 0,92 m, asientos +8 cm, interior +4,5 cm) y capó curvo estilo Ferrari con caída 0,94->0,74 m estrechándose al morro, faros/parrilla reacomodados y espejos en su planta z=0,68 a la cintura nueva, para ver las líneas cercanas (~2,9 m de suelo ciego) sin perder la línea GT · zonas de vida v5.14: ${window.__citiLife?window.__citiLife.zones:0} zonas cubriendo ${window.__citiLife?window.__citiLife.segmentsAssigned:0}/${window.__citiLife?window.__citiLife.segmentsTotal:0} segmentos, ${window.__citiLife?window.__citiLife.ready:0}/${window.__citiLife?window.__citiLife.places:0} lugares con acceso listo + ${window.__citiLife?window.__citiLife.portals:0} portales externos (Trueta, Estadi, Salt, Sant Feliu, Santa Coloma), ${window.__citiLife?window.__citiLife.gateways:0} puertas de zona en transiciones reales, vertical/horizontal específica por tipo de lugar y matriz origen-destino ${window.__citiLifeOD?window.__citiLifeOD.reachablePct:0}% alcanzable con escenarios escolar/punta/mercado/comercio/ocio/partido/sábado listos para actores (curado sobre OSM, no inventario oficial)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
@@ -2993,24 +2993,59 @@ const M=m=>m*S;
  const panel=(w,h,d,mat,x,y,z,rx=0,rz=0)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(M(w),M(h),M(d)),mat);
   m.position.set(M(x),M(y),M(z));m.rotation.x=rx;m.rotation.z=rz;car.add(m);return m;};
  // Carrocería hueca y fina (v5.4): solo paneles exteriores, sin bloque
- // macizo atravesando el habitáculo. Capó SUBIDO e inclinado como un
- // turismo actual: cota trasera ~0,95 m junto al parabrisas y ~0,85 m
- // en el morro (antes plano a 0,825 m, pegado a la línea de asientos).
- // Queda por delante y por debajo de cuadro/pantalla (cotas ~1,07 m):
- // no tapa ninguna de las dos pantallas en primera persona.
+ // macizo atravesando el habitáculo.
+ // v5.15 híbrido visibilidad (análisis 31-dic, voto de Samuel): cabina
+ // más alta (ojo 1,37 m, techo ~1,47 m, cintura 0,92 m) Y capó curvo
+ // con caída estilo Ferrari, no meseta cuadrada: perfil 0,94 m junto
+ // al parabrisas -> 0,885 m en el medio -> 0,74 m en el borde del
+ // morro, estrechándose 1,66 -> ~1,44 m con esquinas achaflanadas y
+ // cúpula central (power dome) con nervios. El suelo pasa a verse a
+ // ~2,9 m del parachoques (antes ~4,0 m): líneas cercanas legibles.
  panel(1.64,.08,4.34,floorM,0,.32,0); // suelo del habitáculo/maletero
- panel(1.66,.06,1.50,redM,0,.87,1.52,.07); // capó inclinado subido
+ {const hoodM=redM.clone();hoodM.side=THREE.DoubleSide;
+  // Rejilla longitudinal x transversal: caída curva + estrechamiento
+  // + corona central; faldones laterales de 6 cm cierran el panel.
+  const prof=[[0.78,0.940,0.830],[1.05,0.922,0.828],[1.35,0.895,0.815],
+   [1.65,0.855,0.795],[1.92,0.800,0.765],[2.10,0.762,0.735],[2.24,0.740,0.700]];
+  const across=[-1,-0.72,-0.38,0,0.38,0.72,1];
+  const topY=(y,u)=>y+0.018*(1-u*u)-0.030*Math.pow(Math.abs(u),3); // cúpula + caída a aletas
+  const pos=[],idx=[];
+  prof.forEach(([z,y,hw])=>across.forEach(u=>pos.push(M(u*hw),M(topY(y,u)),M(z))));
+  const NA=across.length;
+  for(let i=0;i<prof.length-1;i++)for(let j=0;j<NA-1;j++){
+   const a=i*NA+j,b=a+1,c=a+NA,d=c+1;idx.push(a,c,b,b,c,d);}
+  // faldón perimetral (laterales + borde delantero) hacia abajo 6 cm
+  const skirt=(pts)=>{const st=pos.length/3;
+   pts.forEach(([x,y,z])=>pos.push(M(x),M(y),M(z)));
+   pts.forEach(([x,y,z])=>pos.push(M(x),M(y-0.06),M(z)));
+   for(let i=0;i<pts.length-1;i++){const a=st+i,b=a+1,c=st+pts.length+i,d=c+1;
+    idx.push(a,b,c,b,d,c);}};
+  for(const sx of[-1,1])skirt(prof.map(([z,y,hw])=>[sx*hw,topY(y,sx),z]));
+  {const [z,y,hw]=prof[prof.length-1];
+   skirt(across.map(u=>[u*hw,topY(y,u),z]));}
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setIndex(idx);g.computeVertexNormals();
+  car.add(new THREE.Mesh(g,hoodM));
+  // Nervios de la cúpula y salidas de aire junto al parabrisas (Ferrari)
+  for(const sx of[-1,1]){
+   for(let i=0;i<prof.length-1;i++){
+    const [z0,y0]=prof[i],[z1,y1]=prof[i+1];
+    const seg=new THREE.Mesh(new THREE.BoxGeometry(M(.022),M(.010),M(z1-z0+.02)),darkRedM);
+    seg.position.set(M(sx*.36),M((topY(y0,.44)+topY(y1,.44))/2+.004),M((z0+z1)/2));
+    seg.rotation.x=Math.atan2(y0-y1,z1-z0);car.add(seg);}
+   panel(.30,.012,.16,trimM,sx*.52,.945,.92,.06);}} // rejilla capó
  panel(1.66,.06,1.08,redM,0,.87,-1.70,-.05); // tapa del maletero
  // Frontal/trasera GT elegantes y finos (v5.5): morro afilado e
  // inclinado, splitter e intake bajos, cola recogida con labio,
  // difusor y barra de luz; nada de bloques gruesos ni piezas flotantes.
- panel(1.70,.52,.07,redM,0,.60,2.20,-.10); // frontal inclinado
+ panel(1.62,.44,.07,redM,0,.54,2.20,-.10); // frontal inclinado bajo (v5.15)
  panel(1.58,.42,.06,redM,0,.64,-2.20,.08); // trasera recogida
  panel(1.78,.09,.16,trimM,0,.27,2.22); // splitter delantero
  panel(1.22,.17,.04,trimM,0,.43,2.255); // intake central bajo
  for(const iy of[.39,.43,.47])panel(1.10,.014,.02,chromeM,0,iy,2.28);
- panel(.72,.055,.035,trimM,0,.675,2.255); // parrilla fina
- panel(1.34,.022,.03,chromeM,0,.715,2.255); // filete frontal
+ panel(.72,.055,.035,trimM,0,.615,2.255); // parrilla fina
+ panel(1.26,.022,.03,chromeM,0,.655,2.255); // filete frontal
  panel(1.52,.035,.20,trimM,0,.93,-2.16,-.10); // labio trasero
  panel(1.52,.02,.16,redM,0,.955,-2.15,-.10);
  panel(1.42,.045,.035,darkRedM,0,.80,-2.245); // barra de luz trasera
@@ -3019,15 +3054,18 @@ const M=m=>m*S;
  panel(1.64,.50,.06,floorM,0,.60,.94); // mamparo tras el salpicadero
  panel(1.64,.50,.06,floorM,0,.60,-1.20); // mamparo tras la banqueta
  for(const sx of[-1,1]){
-  panel(.06,.58,2.16,redM,sx*.87,.59,0); // puertas (cintura a 0,88 m)
-  panel(.06,.58,.43,redM,sx*.87,.59,2.035); // aleta delantera
-  panel(.06,.58,.43,redM,sx*.87,.59,-2.035); // aleta trasera
-  panel(.16,.05,1.46,redM,sx*.80,.885,1.52,.07); // hombro de aleta/capó
-  panel(.16,.05,1.04,redM,sx*.80,.885,-1.70,-.05); // hombro trasero
-  panel(.025,.025,2.14,chromeM,sx*.905,.875,0); // junquillo de cintura
-  panel(.02,.018,2.10,darkRedM,sx*.905,.62,0); // nervio lateral
-  panel(.025,.035,.22,trimM,sx*.91,.78,.42); // tirador puerta delantera
-  panel(.025,.035,.22,trimM,sx*.91,.78,-.62); // tirador puerta trasera
+  panel(.06,.62,2.16,redM,sx*.87,.61,0); // puertas (cintura a 0,92 m, v5.15)
+  panel(.06,.50,.43,redM,sx*.87,.55,2.035); // aleta delantera baja
+  panel(.06,.62,.43,redM,sx*.87,.61,-2.035); // aleta trasera
+  // Hombro de aleta delantero en caída con el capó (3 tramos)
+  panel(.16,.05,.52,redM,sx*.80,.915,1.04,.05);
+  panel(.16,.05,.52,redM,sx*.79,.855,1.55,.14);
+  panel(.16,.05,.46,redM,sx*.76,.775,2.02,.20);
+  panel(.16,.05,1.04,redM,sx*.80,.925,-1.70,-.05); // hombro trasero
+  panel(.025,.025,2.14,chromeM,sx*.905,.915,0); // junquillo de cintura
+  panel(.02,.018,2.10,darkRedM,sx*.905,.64,0); // nervio lateral
+  panel(.025,.035,.22,trimM,sx*.91,.82,.42); // tirador puerta delantera
+  panel(.025,.035,.22,trimM,sx*.91,.82,-.62); // tirador puerta trasera
   panel(.30,.14,.04,trimM,sx*.68,.43,2.24); // intake lateral frontal
   panel(.025,.10,.42,trimM,sx*.905,.70,-.88); // toma lateral trasera GT
   panel(.02,.018,.40,chromeM,sx*.91,.76,-.88); // filete de la toma
@@ -3037,8 +3075,12 @@ const M=m=>m*S;
    // recortado en arco sobre la llanta: antes quedaba el hueco abierto
    // y solo el labio flotando. Fondo oscuro de paso tras el neumático.
    const sh=new THREE.Shape();
-   sh.moveTo(M(-.37),M(.30));sh.lineTo(M(-.37),M(.88));
-   sh.lineTo(M(.37),M(.88));sh.lineTo(M(.37),M(.30));
+   // Borde superior: delante cae con el morro (0,92 atrás -> 0,80
+   // delante), detrás a la cintura nueva. El eje local +x mira a -z
+   // en el lado +x y a +z en el -x: se asigna según sx y wz.
+   const front=wz>0, topA=front?(sx>0?.92:.80):.92, topB=front?(sx>0?.80:.92):.92;
+   sh.moveTo(M(-.37),M(.30));sh.lineTo(M(-.37),M(topA));
+   sh.lineTo(M(.37),M(topB));sh.lineTo(M(.37),M(.30));
    sh.lineTo(M(.373),M(.30));
    sh.absarc(0,M(.34),M(.375),-0.107,Math.PI+0.107,false);
    sh.closePath();
@@ -3056,15 +3098,14 @@ const M=m=>m*S;
  // puerta, filete bajo talonera, matrículas y reflectores. Todo a ras
  // de los paneles existentes, sin piezas flotantes ni bloques gruesos.
  for(const sx of[-1,1]){
-  panel(.025,.012,1.34,darkRedM,sx*.47,.906,1.52,.07); // nervio del capó
-  panel(.012,.52,.018,trimM,sx*.905,.59,.80); // junta delantera de puerta
-  panel(.012,.52,.018,trimM,sx*.905,.59,-.18); // junta trasera / pilar B
+  panel(.012,.56,.018,trimM,sx*.905,.61,.80); // junta delantera de puerta
+  panel(.012,.56,.018,trimM,sx*.905,.61,-.18); // junta trasera / pilar B
   panel(.018,.016,2.10,chromeM,sx*.905,.285,0); // filete bajo talonera
   panel(.16,.035,.02,new THREE.MeshBasicMaterial({color:0xff3333}),sx*.68,.48,-2.275); // reflector trasero
  }
- panel(.46,.11,.015,new THREE.MeshBasicMaterial({color:0xf4f6f7}),0,.555,2.285,-.10); // matrícula delantera
+ panel(.46,.11,.015,new THREE.MeshBasicMaterial({color:0xf4f6f7}),0,.50,2.285,-.10); // matrícula delantera
  panel(.46,.12,.015,new THREE.MeshBasicMaterial({color:0xf4f6f7}),0,.645,-2.255,.08); // matrícula trasera
- panel(.38,.018,.02,trimM,0,.555,2.295,-.10);
+ panel(.38,.018,.02,trimM,0,.50,2.295,-.10);
  panel(.38,.018,.02,trimM,0,.645,-2.265,.08);
  // Cabina distinguible: cristales transparentes alrededor y techo negro.
  // En primera persona se oculta el conjunto y manda el interior (syncFP),
@@ -3076,34 +3117,34 @@ const M=m=>m*S;
  // luneta trapezoidales y laterales poligonales siguiendo la inclinación de
  // los pilares, cerrando justo contra el techo negro.
  const roof=new THREE.Mesh(new THREE.BoxGeometry(M(1.44),M(.055),M(1.34)),blackM);
- roof.position.set(0,M(1.355),M(-.265)); cabinMesh.add(roof);
+ roof.position.set(0,M(1.47),M(-.265)); cabinMesh.add(roof); // techo v5.15 ~1,47 m
  const spoiler=new THREE.Mesh(new THREE.BoxGeometry(M(1.34),M(.028),M(.20)),blackM);
- spoiler.position.set(0,M(1.365),M(-1.02)); spoiler.rotation.x=.10; cabinMesh.add(spoiler); // labio de techo fino
+ spoiler.position.set(0,M(1.48),M(-1.02)); spoiler.rotation.x=.10; cabinMesh.add(spoiler); // labio de techo fino
  const trapGlass=(wBot,wTop,h)=>{const g=new THREE.BufferGeometry();
   const v=[-wBot/2,-h/2,0, wBot/2,-h/2,0, wTop/2,h/2,0, -wBot/2,-h/2,0, wTop/2,h/2,0, -wTop/2,h/2,0];
   g.setAttribute('position',new THREE.Float32BufferAttribute(v.map(x=>M(x)),3));g.computeVertexNormals();
   return new THREE.Mesh(g,glassM);};
- const windshield=trapGlass(1.50,1.40,.54);
- windshield.position.set(0,M(1.09),M(.615)); windshield.rotation.x=-.675; cabinMesh.add(windshield);
- const rearGlass=trapGlass(1.50,1.40,.46);
- rearGlass.position.set(0,M(1.09),M(-1.06)); rearGlass.rotation.x=.41; cabinMesh.add(rearGlass);
+ const windshield=trapGlass(1.50,1.40,.64);
+ windshield.position.set(0,M(1.17),M(.60)); windshield.rotation.x=-.62; cabinMesh.add(windshield);
+ const rearGlass=trapGlass(1.50,1.40,.54);
+ rearGlass.position.set(0,M(1.17),M(-1.06)); rearGlass.rotation.x=.41; cabinMesh.add(rearGlass);
  for(const sx of[-1,1]){
   // Lateral: [z,y] frente-abajo, frente-arriba (bajo el techo), atrás-arriba, atrás-abajo
-  const pts=[[0.785,0.88],[0.445,1.30],[-0.97,1.30],[-1.15,0.88]];
+  const pts=[[0.785,0.92],[0.445,1.42],[-0.97,1.42],[-1.15,0.92]];
   const g=new THREE.BufferGeometry(),v=[];
   for(const i of[0,1,2,0,2,3])v.push(sx*M(.79),M(pts[i][1]),M(pts[i][0]));
   g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();
   cabinMesh.add(new THREE.Mesh(g,glassM));
   // Esquinas de ventana finas (v5.4): pilares A/B/C de 4-5 cm en vez
   // de 6-7 cm, con junquillo cromado de techo y cintura.
-  const aPillar=new THREE.Mesh(new THREE.BoxGeometry(M(.045),M(.56),M(.05)),blackM);
-  aPillar.position.set(sx*M(.755),M(1.09),M(.615)); aPillar.rotation.x=-.675; cabinMesh.add(aPillar);
-  const bPillar=new THREE.Mesh(new THREE.BoxGeometry(M(.04),M(.44),M(.045)),blackM);
-  bPillar.position.set(sx*M(.79),M(1.09),M(-.18)); cabinMesh.add(bPillar);
-  const cPillar=new THREE.Mesh(new THREE.BoxGeometry(M(.05),M(.50),M(.06)),blackM);
-  cPillar.position.set(sx*M(.755),M(1.09),M(-1.06)); cPillar.rotation.x=.41; cabinMesh.add(cPillar);
+  const aPillar=new THREE.Mesh(new THREE.BoxGeometry(M(.045),M(.66),M(.05)),blackM);
+  aPillar.position.set(sx*M(.755),M(1.17),M(.60)); aPillar.rotation.x=-.62; cabinMesh.add(aPillar);
+  const bPillar=new THREE.Mesh(new THREE.BoxGeometry(M(.04),M(.52),M(.045)),blackM);
+  bPillar.position.set(sx*M(.79),M(1.17),M(-.18)); cabinMesh.add(bPillar);
+  const cPillar=new THREE.Mesh(new THREE.BoxGeometry(M(.05),M(.58),M(.06)),blackM);
+  cPillar.position.set(sx*M(.755),M(1.17),M(-1.06)); cPillar.rotation.x=.41; cabinMesh.add(cPillar);
   const rail=new THREE.Mesh(new THREE.BoxGeometry(M(.025),M(.025),M(1.36)),chromeM);
-  rail.position.set(sx*M(.755),M(1.325),M(-.265)); cabinMesh.add(rail);
+  rail.position.set(sx*M(.755),M(1.44),M(-.265)); cabinMesh.add(rail);
   // Retrovisores laterales modernos (v5.10): un poco más hacia el
   // habitáculo, donde las rayas verdes de Samuel en planta (centro
   // z=0,68, altura 0,985 m), 12 cm por detrás de la esquina de la
@@ -3112,11 +3153,11 @@ const M=m=>m*S;
   // Desde el ojo (0,42,-0,10) quedan a +36°/-61°: con el giro de
   // cabeza de 46° entran casi centrados y se leen enteros.
   const baseM=new THREE.Mesh(new THREE.CylinderGeometry(M(.035),M(.055),M(.13),10),blackM);
-  baseM.position.set(sx*M(.865),M(.925),M(.655)); baseM.rotation.z=sx*.35; cabinMesh.add(baseM);
+  baseM.position.set(sx*M(.865),M(.96),M(.655)); baseM.rotation.z=sx*.35; cabinMesh.add(baseM);
   const stalk=new THREE.Mesh(new THREE.CylinderGeometry(M(.016),M(.022),M(.17),10),blackM);
-  stalk.position.set(sx*M(.925),M(.955),M(.67));
+  stalk.position.set(sx*M(.925),M(.99),M(.67));
   stalk.rotation.z=sx*1.18; cabinMesh.add(stalk); // brazo corto ascendente
-  const mg=new THREE.Group(); mg.position.set(sx*M(.99),M(.985),M(.68));
+  const mg=new THREE.Group(); mg.position.set(sx*M(.99),M(1.02),M(.68));
   mg.rotation.y=sx>0?.59:-.87; cabinMesh.add(mg);
   sideMirrorGroups.push({g:mg,sx,base:mg.rotation.y});
   const housing=new THREE.Mesh(new THREE.SphereGeometry(M(.5),20,14),redM);
@@ -3133,9 +3174,9 @@ const M=m=>m*S;
  // Faros rasgados tipo GT y pilotos redondos con aro cromado (v5.5),
  // escapes gemelos en el difusor: frontal/trasera finos y elegantes.
  for(const sx of[-1,1]){
-  panel(.48,.075,.04,trimM,sx*.57,.745,2.245,0,sx*.07); // carcasa faro
-  panel(.44,.045,.025,new THREE.MeshBasicMaterial({color:0xfff2b0}),sx*.57,.745,2.27,0,sx*.07);
-  panel(.40,.014,.02,chromeM,sx*.57,.788,2.265,0,sx*.07); // ceja DRL
+  panel(.46,.065,.04,trimM,sx*.55,.685,2.245,0,sx*.07); // carcasa faro
+  panel(.42,.040,.025,new THREE.MeshBasicMaterial({color:0xfff2b0}),sx*.55,.685,2.27,0,sx*.07);
+  panel(.38,.014,.02,chromeM,sx*.55,.725,2.265,0,sx*.07); // ceja DRL
   for(const dx of[.52,.70]){
    const tl=new THREE.Mesh(new THREE.CylinderGeometry(M(.062),M(.062),M(.035),18),
     new THREE.MeshBasicMaterial({color:0xff2222}));
@@ -3194,30 +3235,30 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,driverSeat
  const satin=new THREE.MeshLambertMaterial({color:0x8a6a4a});
  const accent=new THREE.MeshBasicMaterial({color:0x18c8b9});
  const carpet=new THREE.MeshLambertMaterial({color:0x1c2024});
- rounded(interior,1.36,.20,.30,.10,soft,0,.86,.62);        // cuerpo salpicadero
- rounded(interior,.44,.05,.31,.025,trim,-.46,.975,.60);    // tapa izquierda de la hornacina
- rounded(interior,.44,.05,.31,.025,trim,.50,.975,.60);     // tapa derecha
- rounded(interior,.54,.16,.05,.03,trim,.04,.91,.53);       // fondo de hornacina ancha
+ rounded(interior,1.36,.20,.30,.10,soft,0,.905,.62);       // cuerpo salpicadero (v5.15 +4,5 cm)
+ rounded(interior,.44,.05,.31,.025,trim,-.46,1.02,.60);    // tapa izquierda de la hornacina
+ rounded(interior,.44,.05,.31,.025,trim,.50,1.02,.60);     // tapa derecha
+ rounded(interior,.54,.16,.05,.03,trim,.04,.955,.53);      // fondo de hornacina ancha
  // Costuras y filete cromado del tablero (detalle de coche actual)
- for(const sx of[-1,1])box(interior,.38,.008,.008,satin,sx*.46,.998,.47);
- box(interior,1.10,.010,.010,satin,0,.828,.452);
+ for(const sx of[-1,1])box(interior,.38,.008,.008,satin,sx*.46,1.043,.47);
+ box(interior,1.10,.010,.010,satin,0,.873,.452);
  for(const sx of[-1,1])
-  rounded(interior,.30,.14,.22,.07,soft,sx*.70,.81,.52,sx*.42,'y'); // alas bajas
+  rounded(interior,.30,.14,.22,.07,soft,sx*.70,.855,.52,sx*.42,'y'); // alas bajas
  // Banda decorativa continua + luz ambiental fina bajo ella
- rounded(interior,1.24,.035,.025,.015,satin,0,.845,.455);
- box(interior,1.20,.012,.012,accent,0,.818,.452);
+ rounded(interior,1.24,.035,.025,.015,satin,0,.89,.455);
+ box(interior,1.20,.012,.012,accent,0,.863,.452);
  for(const sx of[-1,1]){const tw=new THREE.Mesh(new THREE.CylinderGeometry(M(.035),M(.035),M(.018),14),trim);
-  tw.rotation.x=Math.PI/2.6;tw.position.set(sx*M(.62),M(.985),M(.52));interior.add(tw);} // tweeters tablero
+  tw.rotation.x=Math.PI/2.6;tw.position.set(sx*M(.62),M(1.03),M(.52));interior.add(tw);} // tweeters tablero
  // Salidas de aire finas a ambos lados y en el centro bajo la pantalla
- for(const dx of[-.58,-.40,.44,.62]){rounded(interior,.15,.045,.03,.02,trim,dx,.90,.455);
-  box(interior,.13,.010,.012,satin,dx,.90,.438);}
- rounded(interior,.38,.04,.03,.018,trim,.04,.785,.455);
- box(interior,.34,.010,.012,satin,.04,.785,.438);
+ for(const dx of[-.58,-.40,.44,.62]){rounded(interior,.15,.045,.03,.02,trim,dx,.945,.455);
+  box(interior,.13,.010,.012,satin,dx,.945,.438);}
+ rounded(interior,.38,.04,.03,.018,trim,.04,.83,.455);
+ box(interior,.34,.010,.012,satin,.04,.83,.438);
  // Cuadro digital tras el volante (izquierda), bajo la visual a la calle.
  // v4.9 (verde en captura): adelantado a z=0,435 y subido a y=1,015 para
  // que la tapa derecha del tablero (frente z=0,445, cota 1,00) no lo tape
  // y quede sobre el radio horizontal del volante, entero y utilizable.
- rounded(interior,.34,.13,.035,.05,trim,.44,1.015,.435);
+ rounded(interior,.34,.13,.035,.05,trim,.44,1.06,.435);
  {const cv=document.createElement('canvas');cv.width=768;cv.height=288;
   const c=cv.getContext('2d');c.fillStyle='#07131c';c.fillRect(0,0,768,288);
   c.fillStyle='#fff';c.font='bold 54px system-ui';c.textAlign='center';
@@ -3230,7 +3271,7 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,driverSeat
   clusterDraw=(kmh,gear)=>{if(typeof drawClusterCanvas==='function'){
    drawClusterCanvas(c,768,288,kmh,gear);tex.needsUpdate=true;}};
   const cl=new THREE.Mesh(new THREE.PlaneGeometry(M(.30),M(.112)),new THREE.MeshBasicMaterial({map:tex}));
-  cl.position.set(M(.44),M(1.015),M(.414));cl.rotation.y=Math.PI;interior.add(cl);}
+  cl.position.set(M(.44),M(1.06),M(.414));cl.rotation.y=Math.PI;interior.add(cl);}
  // Pantalla principal = PROFE DGT ancha e integrada sobre el tablero:
  // 48x23 cm (antes 35,5x21,5), crece a ambos lados (x -0,20..0,28),
  // inclinada hacia atrás (0,20 rad) y girada al conductor, apoyada en
@@ -3242,8 +3283,8 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,driverSeat
  // (z=0,47), que se metía en cuña sobre la computadora. Adelantada a
  // z=0,46 y giro -0,04: todo el display (z<=0,46) va por delante del
  // frente del tablero; la cuña desaparece sin tocar el tablero.
- rounded(interior,.34,.09,.10,.035,trim,.04,.885,.545,.20); // peana sobre tablero
- {const sg=new THREE.Group();sg.position.set(M(.04),M(.96),M(.46));
+ rounded(interior,.34,.09,.10,.035,trim,.04,.93,.545,.20); // peana sobre tablero
+ {const sg=new THREE.Group();sg.position.set(M(.04),M(1.005),M(.46));
   sg.rotation.set(.20,-.04,0);interior.add(sg);
   rounded(sg,.48,.23,.028,.035,trim,0,0,0);
   box(sg,.40,.012,.010,accent,0,-.108,-.020); // filete luminoso inferior
@@ -3268,17 +3309,17 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,driverSeat
    new THREE.MeshBasicMaterial({map:tex,side:THREE.FrontSide}));
   scr.position.z=M(-.032);scr.rotation.y=Math.PI;sg.add(scr);}
  // Consola flotante con hueco inferior, selector y cargador
- rounded(interior,.30,.10,.72,.045,soft,0,.66,.16);
- rounded(interior,.24,.035,.34,.018,trim,0,.725,.02);
- box(interior,.20,.012,.012,accent,0,.705,-.16);
- box(interior,.05,.16,.05,trim,0,.78,.28,.30);
+ rounded(interior,.30,.10,.72,.045,soft,0,.70,.16);
+ rounded(interior,.24,.035,.34,.018,trim,0,.765,.02);
+ box(interior,.20,.012,.012,accent,0,.745,-.16);
+ box(interior,.05,.16,.05,trim,0,.82,.28,.30);
  const knob=new THREE.Mesh(new THREE.SphereGeometry(M(.042),10,8),trim);
- knob.position.set(0,M(.865),M(.255));interior.add(knob);
+ knob.position.set(0,M(.905),M(.255));interior.add(knob);
  // Zona de pies: hueco libre, alfombrillas, pedales y reposapiés.
  // El salpicadero termina a 0,76 m y la consola flota: piernas despejadas.
  for(const sx of[-1,1]){
   rounded(interior,.52,.025,.62,.05,carpet,sx*.42,.375,.48);
-  rounded(interior,.58,.20,.10,.06,soft,sx*.42,.68,.62);} // rodillera rebajada
+  rounded(interior,.58,.20,.10,.06,soft,sx*.42,.72,.62);} // rodillera rebajada
  rounded(interior,.11,.20,.025,.02,trim,.34,.48,.72,-.55); // freno
  rounded(interior,.07,.24,.025,.02,trim,.52,.48,.72,-.55); // acelerador
  rounded(interior,.13,.26,.025,.02,trim,.68,.47,.70,-.45); // reposapiés
@@ -3289,36 +3330,36 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,driverSeat
   // horizontal del panel Vista lo desplaza a los lados con la
   // cabeza y la cámara, como correr el asiento.
   const seatParent=sx>0?(driverSeat=new THREE.Group(),interior.add(driverSeat),driverSeat):interior;
-  box(seatParent,.56,.16,.55,seatM,sx*.42,.48,-.18);
-  box(seatParent,.56,.70,.15,seatM,sx*.42,.84,-.47,.12);
-  box(seatParent,.30,.20,.12,seatM,sx*.42,1.28,-.54);
-  rounded(interior,.07,.34,1.30,.05,soft,sx*.82,.72,.02); // panel de puerta
-  rounded(interior,.10,.07,.72,.035,dark,sx*.79,.78,-.05); // apoyabrazos
-  box(interior,.025,.025,.30,satin,sx*.755,.90,.18); // tirador
-  box(interior,.015,.012,.95,accent,sx*.775,.665,.02); // luz ambiental puerta
+  box(seatParent,.56,.16,.55,seatM,sx*.42,.56,-.18); // banqueta alta ~0,64 m (v5.15)
+  box(seatParent,.56,.70,.15,seatM,sx*.42,.92,-.47,.12);
+  box(seatParent,.30,.18,.12,seatM,sx*.42,1.34,-.54); // reposacabezas sobre el ojo
+  rounded(interior,.07,.38,1.30,.05,soft,sx*.82,.76,.02); // panel de puerta
+  rounded(interior,.10,.07,.72,.035,dark,sx*.79,.82,-.05); // apoyabrazos
+  box(interior,.025,.025,.30,satin,sx*.755,.94,.18); // tirador
+  box(interior,.015,.012,.95,accent,sx*.775,.705,.02); // luz ambiental puerta
   // Speaker de puerta (rejilla visible): la voz de la Profe sale de aquí
   const spk=new THREE.Mesh(new THREE.CylinderGeometry(M(.105),M(.105),M(.025),20),trim);
-  spk.rotation.z=Math.PI/2;spk.position.set(sx*M(.775),M(.60),M(.34));interior.add(spk);
+  spk.rotation.z=Math.PI/2;spk.position.set(sx*M(.775),M(.64),M(.34));interior.add(spk);
   const spkRing=new THREE.Mesh(new THREE.TorusGeometry(M(.082),M(.012),8,24),accent);
-  spkRing.rotation.y=Math.PI/2;spkRing.position.set(sx*M(.76),M(.60),M(.34));interior.add(spkRing);
+  spkRing.rotation.y=Math.PI/2;spkRing.position.set(sx*M(.76),M(.64),M(.34));interior.add(spkRing);
   const spkCone=new THREE.Mesh(new THREE.CylinderGeometry(M(.045),M(.065),M(.02),16),dark);
-  spkCone.rotation.z=Math.PI/2;spkCone.position.set(sx*M(.755),M(.60),M(.34));interior.add(spkCone);}
- box(interior,1.45,.16,.48,seatM,0,.50,-.92);
- box(interior,1.45,.55,.14,seatM,0,.82,-1.12,.10);
+  spkCone.rotation.z=Math.PI/2;spkCone.position.set(sx*M(.755),M(.64),M(.34));interior.add(spkCone);}
+ box(interior,1.45,.16,.48,seatM,0,.56,-.92);
+ box(interior,1.45,.55,.14,seatM,0,.88,-1.12,.10);
  // Volante a la IZQUIERDA (España): el morro va a +z, así que el lado
  // del conductor es +x. Aro, radios y buje frente al asiento izquierdo.
- fpWheel=new THREE.Group();fpWheel.position.set(M(.42),M(.94),M(.40));fpWheel.rotation.x=-.35;interior.add(fpWheel);
+ fpWheel=new THREE.Group();fpWheel.position.set(M(.42),M(.985),M(.40));fpWheel.rotation.x=-.35;interior.add(fpWheel);
  fpWheel.add(new THREE.Mesh(new THREE.TorusGeometry(M(.19),M(.025),8,28),trim));
  box(fpWheel,.36,.045,.03,trim,0,0,0);
  box(fpWheel,.045,.20,.03,trim,0,-.09,0);
  for(const sx of[-1,1]){rounded(fpWheel,.085,.055,.035,.018,dark,sx*.145,.01,-.005);
   box(fpWheel,.045,.012,.012,accent,sx*.145,.025,-.025);}
- box(interior,.16,.14,.30,trim,.42,.88,.52,-.35); // columna de dirección
+ box(interior,.16,.14,.30,trim,.42,.925,.52,-.35); // columna de dirección
  const hub=new THREE.Mesh(new THREE.CylinderGeometry(M(.06),M(.06),M(.05),14),trim);
  hub.rotation.x=Math.PI/2;fpWheel.add(hub);
  // Retrovisor interior (visible también a través del parabrisas)
- box(interior,.04,.08,.03,trim,0,1.34,.48);
- const mirror=new THREE.Group();mirror.position.set(0,M(1.28),M(.48));interior.add(mirror);
+ box(interior,.04,.08,.03,trim,0,1.44,.48);
+ const mirror=new THREE.Group();mirror.position.set(0,M(1.38),M(.48));interior.add(mirror);
  interiorMirror=mirror;
  box(mirror,.28,.085,.025,trim,0,0,0);
  const mGlass=new THREE.Mesh(new THREE.PlaneGeometry(M(.26),M(.065)),mirrorMat('center'));
@@ -3326,14 +3367,14 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,driverSeat
  // Marco solo primera persona: pilares A, borde de techo y retrovisores
  // laterales, para que al ocultar la cabina de cristal siga habiendo coche.
  for(const sx of[-1,1]){
-  box(fpFrame,.055,.68,.06,trim,sx*.77,1.09,.60,-.675); // pilar A fino
+  box(fpFrame,.055,.76,.06,trim,sx*.77,1.17,.60,-.62); // pilar A fino
   // Espejo moderno un poco más hacia el habitáculo (v5.10, rayas
   // verdes en planta), igual que fuera: no sobre el capó.
   const baseM=new THREE.Mesh(new THREE.CylinderGeometry(M(.035),M(.055),M(.13),10),trim);
-  baseM.position.set(sx*M(.865),M(.925),M(.655));baseM.rotation.z=sx*.35;fpFrame.add(baseM);
+  baseM.position.set(sx*M(.865),M(.96),M(.655));baseM.rotation.z=sx*.35;fpFrame.add(baseM);
   const stalk=new THREE.Mesh(new THREE.CylinderGeometry(M(.016),M(.022),M(.17),10),trim);
-  stalk.position.set(sx*M(.925),M(.955),M(.67));stalk.rotation.z=sx*1.18;fpFrame.add(stalk);
-  const mg=new THREE.Group();mg.position.set(sx*M(.99),M(.985),M(.68));
+  stalk.position.set(sx*M(.925),M(.99),M(.67));stalk.rotation.z=sx*1.18;fpFrame.add(stalk);
+  const mg=new THREE.Group();mg.position.set(sx*M(.99),M(1.02),M(.68));
   mg.rotation.y=sx>0?.59:-.87; fpFrame.add(mg);
   sideMirrorGroups.push({g:mg,sx,base:mg.rotation.y});
   const housing=new THREE.Mesh(new THREE.SphereGeometry(M(.5),20,14),redFp);
@@ -3343,8 +3384,8 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,driverSeat
   const sg=new THREE.Mesh(new THREE.CircleGeometry(M(.5),24),mirrorMat(sx>0?'left':'right'));
   sg.scale.set(.19,.09,1);sg.position.z=M(-.030);sg.rotation.y=Math.PI;mg.add(sg);
   box(mg,.17,.010,.010,trim,0,-.055,-.008);}
- box(fpFrame,1.56,.06,.24,trim,0,1.40,.30);
- box(fpFrame,1.56,.04,1.30,trim,0,1.43,-.30);}
+ box(fpFrame,1.56,.06,.24,trim,0,1.50,.28);
+ box(fpFrame,1.56,.04,1.30,trim,0,1.52,-.30);}
  // Cabeza 3D flotante transparente (v5.7) en la posición del piloto:
  // sobre el asiento izquierdo (x=0,42), centro justo detrás del punto
  // de ojo (z=-0,22 frente a ojo z=-0,10) y a la altura de ojos elegida
@@ -3353,7 +3394,7 @@ const interior=new THREE.Group(); car.add(interior); let fpWheel=null,driverSeat
  // fuera/ciudad se ve la cabeza sentada; en primera persona la cámara
  // queda dentro/delante y no tiñe ni tapa la vista. Flecha ámbar sobre
  // la cabeza marca la dirección de mirada.
- const pilotHead=new THREE.Group(); pilotHead.position.set(M(.42),M(1.28),M(-.22)); car.add(pilotHead);
+ const pilotHead=new THREE.Group(); pilotHead.position.set(M(.42),M(1.35),M(-.22)); car.add(pilotHead);
  {const skin=new THREE.MeshLambertMaterial({color:0xffd9b8,transparent:true,opacity:.30,depthWrite:false});
   const hairM=new THREE.MeshLambertMaterial({color:0x3a2a20,transparent:true,opacity:.42,depthWrite:false});
   const featM=new THREE.MeshBasicMaterial({color:0x20262c,transparent:true,opacity:.75,depthWrite:false});
@@ -3399,9 +3440,13 @@ const input={gas:0,brake:0,left:0,right:0};
 let driving=false, firstPerson=false, cityMode=true, camPos=new THREE.Vector3(0,30,34);
 // Ajuste de vista primera persona: altura de ojos, panorámica (FOV) y
 // mirada a los lados (botones o arrastrar sobre la pantalla). Se guarda.
-const viewAdj={eyeH:1.30,seatX:0,fov:120,yaw:0,yawTarget:0,mirrorC:0,mirrorS:0,fovV:2}; // seatX>0 = asiento/cabeza a la derecha (hacia el centro)
+const viewAdj={eyeH:1.37,seatX:0,fov:120,yaw:0,yawTarget:0,mirrorC:0,mirrorS:0,fovV:2,eyeV:3}; // ojo 1,37 m v5.15; seatX>0 = asiento a la derecha (hacia el centro)
 try{const saved=JSON.parse(localStorage.getItem('citiViewAdj')||'null');
- if(saved){viewAdj.eyeH=Math.max(1.05,Math.min(1.48,+saved.eyeH||1.30));
+ if(saved){const rawEye=+saved.eyeH||1.30;
+  // Cabina alta v5.15: lo guardado sube 7 cm una sola vez (eyeV=3),
+  // conservando el ajuste relativo que tuviera Samuel.
+  viewAdj.eyeH=saved.eyeV===3?Math.max(1.12,Math.min(1.44,rawEye))
+   :Math.max(1.12,Math.min(1.44,rawEye+.07));
   viewAdj.seatX=Math.max(-.10,Math.min(.10,+saved.seatX||0));
   // +20 % de panorámica sobre la escala anterior (100° -> 120°), una sola vez:
   // fovV marca la escala nueva para no volver a escalar lo que elija después.
@@ -4341,9 +4386,9 @@ function renderMirrors(){
  const m=mirrorSys[mirrorFrame++%mirrorSys.length]; // 1 espejo/frame: móvil fluido
  car.updateMatrixWorld();
  const aC=viewAdj.mirrorC*Math.PI/180,aS=viewAdj.mirrorS*Math.PI/180;
- const cfg=m.id==='center'?{p:[0,1.28,.46],d:[Math.sin(aC)*2,0,-Math.cos(aC)*2]}
-  :m.id==='left'?{p:[.99,.985,.78],d:[.55+Math.sin(aS),0,-1]}
-  :{p:[-.99,.985,.78],d:[-.55-Math.sin(aS),0,-1]}; // cámaras en la carcasa moderna baja v5.7
+ const cfg=m.id==='center'?{p:[0,1.38,.46],d:[Math.sin(aC)*2,0,-Math.cos(aC)*2]}
+  :m.id==='left'?{p:[.99,1.02,.78],d:[.55+Math.sin(aS),0,-1]}
+  :{p:[-.99,1.02,.78],d:[-.55-Math.sin(aS),0,-1]}; // cámaras en la carcasa, altura v5.15
  const pos=new THREE.Vector3(M(cfg.p[0]),M(cfg.p[1]),M(cfg.p[2]));
  const tgt=new THREE.Vector3(M(cfg.p[0]+cfg.d[0]*10),M(cfg.p[1]-.05),M(cfg.p[2]+cfg.d[2]*10));
  m.cam.position.copy(car.localToWorld(pos));
