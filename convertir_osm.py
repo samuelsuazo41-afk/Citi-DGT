@@ -36,7 +36,10 @@ QUERY = """[out:json][timeout:180];
   relation["type"="restriction"]({s},{w},{n},{e});
   node["highway"~"^(traffic_signals|stop|give_way|crossing|bus_stop)$"]({s},{w},{n},{e});
   node["traffic_sign"]({s},{w},{n},{e});
-  node["public_transport"="stop_position"]({s},{w},{n},{e});
+  node["public_transport"~"^(platform|stop_position|station)$"]({s},{w},{n},{e});
+  way["public_transport"="platform"]({s},{w},{n},{e});
+  relation["type"="route"]["route"~"^(bus|trolleybus)$"]({s},{w},{n},{e});
+  relation["type"="public_transport"]["public_transport"="stop_area"]({s},{w},{n},{e});
 );
 out geom;""".format(s=BBOX[0], w=BBOX[1], n=BBOX[2], e=BBOX[3])
 
@@ -128,6 +131,31 @@ def lane_split(t):
     return 1, 1, 'inferido', oneway
 
 
+def is_shared(oneway, lf, lb):
+    """Un carril, doble sentido (lanes=1 sin oneway): legal en ambos
+    sentidos compartiendo carril. No es 1+1 ni sentido único."""
+    return 1 if (not oneway and lf + lb == 1) else 0
+
+
+def legal_lanes(road, forward):
+    if road.get('shared'):
+        return 1
+    return road.get('lf', 0) if forward else road.get('lb', 0)
+
+
+def stop_meta(e):
+    t = e.get('tags', {})
+    keep = {}
+    for src, dst in [('name','name'),('ref','ref'),('route_ref','route_ref'),
+                     ('shelter','shelter'),('bench','bench'),
+                     ('operator','operator'),('network','network'),
+                     ('wheelchair','wheelchair'),('covered','covered'),
+                     ('lit','lit')]:
+        if t.get(src):
+            keep[dst] = t[src]
+    return keep
+
+
 def extra_tags(t):
     """Capas que antes se perdían al re-extraer; solo si OSM las trae."""
     keep = {}
@@ -146,6 +174,7 @@ def extra_tags(t):
 def convert(src):
     d = json.load(open(src))
     roads, buildings, green, water, signals, signs, restrictions = [], [], [], [], [], [], []
+    paradas, rutas_bus, platform_ways = [], [], []
     nodeways = collections.Counter(); coords = {}
 
     for e in d['elements']:
@@ -154,17 +183,43 @@ def convert(src):
             kind = t.get('highway')
             if kind in SIGN_KINDS:
                 x, z = P(e)
-                signs.append({'k': kind, 'x': x, 'z': z})
+                sg = {'k': kind, 'x': x, 'z': z}
+                if kind == 'bus_stop':
+                    sg.update(stop_meta(e)); sg['osm_id'] = e['id']
+                    paradas.append({'osm_id': e['id'], 'x': x, 'z': z,
+                                    'kind': 'bus_stop', **stop_meta(e)})
+                signs.append(sg)
                 if kind == 'traffic_signals':
                     signals.append([x, z])
-            elif t.get('public_transport') == 'stop_position' and t.get('bus') == 'yes':
-                x, z = P(e); signs.append({'k': 'bus_stop', 'x': x, 'z': z})
+            elif t.get('public_transport') in ('platform', 'stop_position', 'station'):
+                x, z = P(e)
+                paradas.append({'osm_id': e['id'], 'x': x, 'z': z,
+                                'kind': t['public_transport'],
+                                **stop_meta(e)})
+                if t.get('public_transport') == 'stop_position' and t.get('bus') == 'yes':
+                    signs.append({'k': 'bus_stop', 'x': x, 'z': z,
+                                  'osm_id': e['id'], **stop_meta(e)})
             elif t.get('traffic_sign'):
                 x, z = P(e)
                 signs.append({'k': 'traffic_sign', 'x': x, 'z': z,
                               'sign': t['traffic_sign']})
             continue
         if e['type'] == 'relation':
+            if t.get('type') == 'route' and t.get('route') in ('bus', 'trolleybus'):
+                stops = []
+                for m in e.get('members', []):
+                    if m.get('role') in ('platform', 'stop', 'stop_entry_only',
+                                         'stop_exit_only', 'platform_entry_only',
+                                         'platform_exit_only'):
+                        stops.append({'type': m.get('type'), 'ref': m.get('ref'),
+                                      'role': m.get('role')})
+                rutas_bus.append({'osm_id': e['id'], 'ref': t.get('ref', ''),
+                                  'name': t.get('name', ''),
+                                  'operator': t.get('operator', ''),
+                                  'network': t.get('network', ''),
+                                  'from': t.get('from', ''), 'to': t.get('to', ''),
+                                  'colour': t.get('colour', ''), 'stops': stops})
+                continue
             if t.get('type') == 'restriction':
                 restrictions.append({
                     'restriction': t.get('restriction') or t.get('restriction:conditional'),
@@ -186,7 +241,10 @@ def convert(src):
         if e['type'] != 'way' or 'geometry' not in e:
             continue
         pts = dedup([P(g) for g in e['geometry']])
-        if t.get('highway') in DRIVE and len(pts) > 1:
+        if t.get('public_transport') == 'platform':
+            platform_ways.append({'osm_id': e['id'], 'pts': pts,
+                                  **stop_meta(e)})
+        elif t.get('highway') in DRIVE and len(pts) > 1:
             ids = e.get('nodes', [])
             for n in ids:
                 nodeways[n] += 1
@@ -207,6 +265,7 @@ def convert(src):
                     'bridge': 1 if t.get('bridge') not in (None, 'no') else 0,
                     'pts': simp(pts, 2.5), 'lf': lf, 'lb': lb,
                     'lane_w': lane_w, 'w_old': w_old, 'conf': conf,
+                    'shared': is_shared(oneway, lf, lb),
                     'turn': t.get('turn:lanes') or t.get('turn:lanes:forward')}
             road.update(extra_tags(t))
             road['_nodes'] = ids
@@ -244,6 +303,44 @@ def convert(src):
         if k not in seen:
             seen.add(k); signs_dedup.append(sg)
     signs = signs_dedup
+    # Líneas por parada desde las relaciones route=bus (dato OSM, no
+    # inferido): miembro platform/stop -> ref de la ruta.
+    lines_by_stop = collections.defaultdict(list)
+    for ruta in rutas_bus:
+        label = ruta['ref'] or ruta['name']
+        if not label:
+            continue
+        for m in ruta['stops']:
+            if label not in lines_by_stop[m['ref']]:
+                lines_by_stop[m['ref']].append(label)
+    for par in paradas:
+        lines = list(lines_by_stop.get(par['osm_id'], []))
+        for ref in str(par.get('route_ref', '')).replace(';', ',').split(','):
+            ref = ref.strip()
+            if ref and ref not in lines:
+                lines.append(ref)
+        par['lines'] = sorted(lines, key=lambda v: (len(v), v))
+    # La misma parada física suele ser bus_stop + platform/stop_position:
+    # se fusionan nombre/líneas/marquesina del gemelo cercano (<=35 m,
+    # mismo ref o nombre) sin crear una parada nueva.
+    for par in paradas:
+        if par['kind'] != 'bus_stop':
+            continue
+        for other in paradas:
+            if other is par or other['kind'] == 'bus_stop':
+                continue
+            if math.hypot(other['x']-par['x'], other['z']-par['z']) > 35:
+                continue
+            if not ((par.get('ref') and par.get('ref') == other.get('ref')) or
+                    (par.get('name') and par.get('name') == other.get('name'))):
+                continue
+            for field in ('name', 'shelter', 'bench', 'operator', 'network'):
+                if not par.get(field) and other.get(field):
+                    par[field] = other[field]
+            for line in other.get('lines', []):
+                if line not in par['lines']:
+                    par['lines'].append(line)
+        par['lines'] = sorted(par['lines'], key=lambda v: (len(v), v))
     signals = sorted({tuple(s) for s in signals})
     signals = [list(s) for s in signals]
 
@@ -269,7 +366,10 @@ def convert(src):
                                   'pts': simp(pts, 2.5),
                                   'lf': r['lf'], 'lb': r['lb'],
                                   'lane_w': r['lane_w'], 'w': r['w'],
-                                  'conf': r['conf'], 'turn': r['turn']})
+                                  'conf': r['conf'], 'turn': r['turn'],
+                                  'shared': r.get('shared', 0),
+                                  'legal_forward': legal_lanes(r, True),
+                                  'legal_backward': legal_lanes(r, False)})
                     used.update((seg[0], seg[-1]))
                 start = i
     nodes = [{'id': n, 'x': coords[n][0], 'z': coords[n][1]}
@@ -289,7 +389,9 @@ def convert(src):
                               for a, b in zip(r['pts'], r['pts'][1:]))
     meta['estandar']['ensanchado_km'] = round(ensanchado / 1000, 2)
     out = {'meta': meta, 'roads': roads, 'buildings': buildings,
-           'green': green, 'water': water, 'signals': signals, 'signs': signs}
+           'green': green, 'water': water, 'signals': signals, 'signs': signs,
+           'paradas': {'meta': meta, 'paradas': paradas,
+                       'platform_ways': platform_ways, 'rutas': rutas_bus}}
     graph = {'meta': meta, 'nodes': nodes, 'edges': edges,
              'restrictions': restrictions}
     return out, graph
@@ -326,7 +428,10 @@ def check(girona_path, grafo_path):
            'conf': dict(collections.Counter(r['conf'] for r in g['roads'])),
            'turn': sum(1 for r in g['roads'] if r.get('turn')),
            'nodes': len(gr['nodes']), 'edges': len(gr['edges']),
-           'restrictions': len(gr.get('restrictions', []))})
+           'restrictions': len(gr.get('restrictions', [])),
+           'shared': sum(1 for r in g['roads'] if r.get('shared') or (not r.get('oneway') and r.get('lf',0)+r.get('lb',0)==1)),
+           'paradas': len(g.get('paradas', {}).get('paradas', [])),
+           'rutas_bus': len(g.get('paradas', {}).get('rutas', []))})
     return problems
 
 
@@ -352,6 +457,9 @@ def main():
     json.dump(out, open(os.path.join(a.out_dir, 'girona.json'), 'w'),
               ensure_ascii=False, separators=(',', ':'))
     json.dump(graph, open(os.path.join(a.out_dir, 'grafo.json'), 'w'),
+              ensure_ascii=False, separators=(',', ':'))
+    json.dump(out.get('paradas', {}),
+              open(os.path.join(a.out_dir, 'paradas.json'), 'w'),
               ensure_ascii=False, separators=(',', ':'))
     print({k: len(v) for k, v in out.items() if isinstance(v, list)},
           'nodes', len(graph['nodes']), 'edges', len(graph['edges']),
