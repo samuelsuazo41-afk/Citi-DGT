@@ -46,6 +46,11 @@ button.on{background:var(--acc);color:#1a1600;border-color:var(--acc);font-weigh
 #indicators button{width:52px;height:42px;font-size:20px;background:rgba(16,35,28,.85)}
 #indicators button.on{background:#ffa500;color:#1a1600}
 @media(max-width:720px),(max-height:520px){
+/* v5.16 anti-bloqueo: backdrop-filter blur sobre el WebGL a pantalla
+   completa obliga al compositor a desenfocar cada frame en Android;
+   en móvil los paneles quedan translúcidos sin blur (se sigue viendo
+   la calle, el texto lleva sombra). En escritorio el blur se queda. */
+.panel,#profe,#viewAdjust,body.cityMode #profe{backdrop-filter:none;-webkit-backdrop-filter:none}
 #info{display:none}
 #head{top:calc(var(--sat) + 5px);left:calc(var(--sal) + 5px);right:calc(var(--sar) + 5px);max-width:none;padding:5px 9px;border-radius:10px}
 #head h1{font-size:14px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

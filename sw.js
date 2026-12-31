@@ -1,11 +1,10 @@
-const CACHE = 'citi-dgt-v5.15';
+const CACHE = 'citi-dgt-v5.16';
 const ASSETS = [
   './',
   './index.html',
   './main.js',
   './manifest.json',
   './data/girona.json',
-  './data/grafo.json',
   './data/relieve.json',
   './data/paradas.json',
   './data/zonas.json'
