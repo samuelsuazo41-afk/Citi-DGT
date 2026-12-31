@@ -40,6 +40,12 @@ QUERY = """[out:json][timeout:180];
   way["public_transport"="platform"]({s},{w},{n},{e});
   relation["type"="route"]["route"~"^(bus|trolleybus)$"]({s},{w},{n},{e});
   relation["type"="public_transport"]["public_transport"="stop_area"]({s},{w},{n},{e});
+  nwr["amenity"~"^(school|kindergarten|college|university|hospital|clinic|doctors|pharmacy|marketplace|bus_station|townhall|library|theatre|cinema|place_of_worship)$"]({s},{w},{n},{e});
+  nwr["shop"]({s},{w},{n},{e});
+  nwr["leisure"~"^(sports_centre|stadium|park)$"]({s},{w},{n},{e});
+  nwr["tourism"~"^(museum|attraction|hotel)$"]({s},{w},{n},{e});
+  nwr["healthcare"]({s},{w},{n},{e});
+  node["railway"="station"]({s},{w},{n},{e});
 );
 out geom;""".format(s=BBOX[0], w=BBOX[1], n=BBOX[2], e=BBOX[3])
 
@@ -174,7 +180,7 @@ def extra_tags(t):
 def convert(src):
     d = json.load(open(src))
     roads, buildings, green, water, signals, signs, restrictions = [], [], [], [], [], [], []
-    paradas, rutas_bus, platform_ways = [], [], []
+    paradas, rutas_bus, platform_ways, pois = [], [], [], []
     nodeways = collections.Counter(); coords = {}
 
     for e in d['elements']:
@@ -203,6 +209,16 @@ def convert(src):
                 x, z = P(e)
                 signs.append({'k': 'traffic_sign', 'x': x, 'z': z,
                               'sign': t['traffic_sign']})
+            # POI de vida (v5.14): escuelas/salud/comercio/ocio para
+            # fusionar con la capa curada data/zonas.json en runtime.
+            poi_k = (t.get('amenity') or t.get('healthcare') or
+                     t.get('leisure') or t.get('tourism') or
+                     ('station' if t.get('railway') == 'station' else None) or
+                     ('shop' if t.get('shop') else None))
+            if poi_k and t.get('name'):
+                x, z = P(e)
+                pois.append({'osm_id': e['id'], 'x': x, 'z': z, 'k': poi_k,
+                             'name': t['name']})
             continue
         if e['type'] == 'relation':
             if t.get('type') == 'route' and t.get('route') in ('bus', 'trolleybus'):
@@ -241,6 +257,14 @@ def convert(src):
         if e['type'] != 'way' or 'geometry' not in e:
             continue
         pts = dedup([P(g) for g in e['geometry']])
+        poi_k = (t.get('amenity') or t.get('healthcare') or
+                 t.get('leisure') or t.get('tourism') or
+                 ('shop' if t.get('shop') else None))
+        if poi_k and t.get('name') and pts:
+            pois.append({'osm_id': e['id'],
+                         'x': round(sum(q[0] for q in pts) / len(pts)),
+                         'z': round(sum(q[1] for q in pts) / len(pts)),
+                         'k': poi_k, 'name': t['name']})
         if t.get('public_transport') == 'platform':
             platform_ways.append({'osm_id': e['id'], 'pts': pts,
                                   **stop_meta(e)})
@@ -381,7 +405,7 @@ def convert(src):
             'extraido': d.get('osm3s', {}).get('timestamp_osm_base'),
             'estandar': {'coche_m': [4.5, 1.8], 'carril_m': '2.8-3.25',
                          'ensanchado_km': None},
-            'conversor': 'convertir_osm.py v2 (lf/lb/conf/turn/signs/huella verde)'}
+            'conversor': 'convertir_osm.py v3 (lf/lb/conf/turn/signs/huella verde/POI vida)'}
     ensanchado = 0.0
     for r in roads:
         if r['w'] > r['w_old']:
@@ -389,7 +413,7 @@ def convert(src):
                               for a, b in zip(r['pts'], r['pts'][1:]))
     meta['estandar']['ensanchado_km'] = round(ensanchado / 1000, 2)
     out = {'meta': meta, 'roads': roads, 'buildings': buildings,
-           'green': green, 'water': water, 'signals': signals, 'signs': signs,
+           'green': green, 'water': water, 'signals': signals, 'signs': signs, 'pois': pois,
            'paradas': {'meta': meta, 'paradas': paradas,
                        'platform_ways': platform_ways, 'rutas': rutas_bus}}
     graph = {'meta': meta, 'nodes': nodes, 'edges': edges,
@@ -431,7 +455,8 @@ def check(girona_path, grafo_path):
            'restrictions': len(gr.get('restrictions', [])),
            'shared': sum(1 for r in g['roads'] if r.get('shared') or (not r.get('oneway') and r.get('lf',0)+r.get('lb',0)==1)),
            'paradas': len(g.get('paradas', {}).get('paradas', [])),
-           'rutas_bus': len(g.get('paradas', {}).get('rutas', []))})
+           'rutas_bus': len(g.get('paradas', {}).get('rutas', [])),
+           'pois': len(g.get('pois', []))})
     return problems
 
 

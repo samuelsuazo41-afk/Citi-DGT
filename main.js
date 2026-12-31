@@ -50,6 +50,122 @@ const PROFE={on:true,voice:true,ready:false,loc:null,near:[],signal:null,
  lastUpdate:0,paused:false,range:90,score:0,asked:0,question:null,spokenOnce:false};
 let roadSegs=[],roadGrid=new Map(),signRegistry=[],signGrid=new Map();
 let busStops=[],busStopGrid=new Map(),directedGraph=null,busRoutes=[];
+// Zonas de vida (v5.14): capa curada sobre la red OSM final. Cada lugar
+// se ajusta a un acceso sobre vía legal (no a su centroide), cada tramo
+// pertenece a una zona y los lugares/portales entran como nodos del
+// grafo dirigido con matriz origen-destino por escenario. Es la base
+// para actores: nadie nace al azar en mitad de una calle.
+let lifeData=null,lifeZones=[],lifePlaces=[],lifePortals=[],lifeGateways=[];
+const LIFE_COLORS={school:0xffc928,health:0x2ee66b,station:0x2f7fe0,market:0xff7a1a,commerce:0xff4fa3,university:0x8b5cf6,sport:0x18c8b9,park:0x3fae4a,historic:0xd92323,residential:0xf4f4ee,civic:0x9fd8d2,transport:0x2f7fe0};
+function lifeZoneAt(x,z){let best=null,bs=1e18;
+ for(const zn of lifeZones){if(zn.territorial===false)continue; // salud/escuelas/parques = capa temática, no territorio
+  const d=Math.hypot(x-zn.center[0],z-zn.center[1])/(zn.radius_m||600);
+  if(d<bs){bs=d;best=zn;}}return best;}
+function lifeNearestPlace(x,z,maxD=90){let best=null,bd=maxD;
+ for(const pl of lifePlaces){if(!pl.access)continue;
+  const d=Math.hypot(x-pl.access.x,z-pl.access.z);
+  if(d<bd){bd=d;best=pl;}}return best?{place:best,dist:bd}:null;}
+function prepareLife(data,zonas){
+ lifeData=zonas||null;lifeZones=(zonas&&zonas.zones)||[];
+ lifePlaces=((zonas&&zonas.places)||[]).map(x=>({...x}));
+ lifePortals=((zonas&&zonas.portals)||[]).map(x=>({...x,type:x.kind||'transport',intensity:5}));
+ // POI OSM futuros (convertir_osm.py ya los extrae): se fusionan sin
+ // duplicar el lugar curado cercano; nombre y tipo OSM, acceso igual.
+ const poiType=t=>({school:'school',kindergarten:'school',college:'school',university:'university',hospital:'health',clinic:'health',doctors:'health',pharmacy:'health',marketplace:'market',bus_station:'station',station:'station',sports_centre:'sport',stadium:'sport',park:'park',place_of_worship:'historic',townhall:'civic',library:'civic',theatre:'civic',cinema:'civic',museum:'historic'})[t]||(t?'commerce':null);
+ let poiAdded=0;
+ for(const poi of(data.pois||[])){
+  const type=poiType(poi.k||poi.amenity||poi.shop||poi.leisure||poi.tourism||poi.healthcare);
+  if(!type||!poi.name||poiAdded>=180)continue;
+  if(lifePlaces.some(pl=>Math.hypot(pl.anchor[0]-poi.x,pl.anchor[1]-poi.z)<45))continue;
+  const zn=lifeZoneAt(poi.x,poi.z);
+  lifePlaces.push({id:'poi-'+poi.osm_id,name:poi.name,zone:zn?zn.id:'',type,
+   anchor:[poi.x,poi.z],confidence:'OSM-POI',intensity:3});poiAdded++;}
+ const segs=[];
+ data.roads.forEach((r,ri)=>{if(r.c==='service')return;
+  for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1],
+   L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<3)continue;
+   segs.push({r,ri,i,a,b,L,ux:(b[0]-a[0])/L,uz:(b[1]-a[1])/L});}});
+ // Conectividad dirigida: un acceso vale si se puede LLEGAR a él y
+ // SALIR de él en sentido legal desde el centro de la red; si no, el
+ // actor nacería en un callejón sin ruta (6 nodos aislados en v5.14a).
+ const adjF=new Map(),adjR=new Map();
+ const link=(m,a,b)=>{if(!m.has(a))m.set(a,[]);m.get(a).push(b);};
+ for(const sg of segs){const ka=sg.a[0]+','+sg.a[1],kb=sg.b[0]+','+sg.b[1];
+  if(sg.r.roundabout){const fwd=(sg.r.lf||0)>0;
+   link(adjF,fwd?ka:kb,fwd?kb:ka);link(adjR,fwd?kb:ka,fwd?ka:kb);continue;}
+  if(legalDir(sg.r,true)){link(adjF,ka,kb);link(adjR,kb,ka);}
+  if(legalDir(sg.r,false)){link(adjF,kb,ka);link(adjR,ka,kb);}}
+ let centerKey=null,cd0=1e18;
+ for(const sg of segs)for(const pt of[sg.a,sg.b]){
+  const d=Math.hypot(pt[0],pt[1]);if(d<cd0){cd0=d;centerKey=pt[0]+','+pt[1];}}
+ const bfs=adj=>{const seen=new Set([centerKey]),q=[centerKey];
+  while(q.length){const u=q.pop();for(const v of adj.get(u)||[])
+   if(!seen.has(v)){seen.add(v);q.push(v);}}return seen;};
+ const reachFrom=bfs(adjF),reachTo=bfs(adjR); // llegar / poder salir
+ const snap=pl=>{
+  let best=null,bd=1e18;
+  for(const sg of segs){const dx=sg.b[0]-sg.a[0],dz=sg.b[1]-sg.a[1],L2=dx*dx+dz*dz||1;
+   let t=((pl.anchor[0]-sg.a[0])*dx+(pl.anchor[1]-sg.a[1])*dz)/L2;
+   t=Math.max(.06,Math.min(.94,t));
+   const qx=sg.a[0]+dx*t,qz=sg.a[1]+dz*t,d=Math.hypot(pl.anchor[0]-qx,pl.anchor[1]-qz);
+   const ka=sg.a[0]+','+sg.a[1],kb=sg.b[0]+','+sg.b[1];
+   let conn=1e9;
+   for(const fwd of[true,false]){
+    if(sg.r.roundabout?fwd!==((sg.r.lf||0)>0):!legalDir(sg.r,fwd))continue;
+    const up=fwd?ka:kb,down=fwd?kb:ka;
+    conn=Math.min(conn,(reachFrom.has(up)?0:400)+(reachTo.has(down)?0:400));}
+   const score=d+conn+(sg.r.roundabout?35:0)+(sg.r.bridge?25:0)-(['secondary','tertiary'].includes(sg.r.c)?4:0);
+   if(score<bd){bd=score;best={sg,t,qx,qz,d};}}
+  if(!best){pl.status='sin-acceso';return;}
+  const r=best.sg.r,fwd=legalDir(r,true),dir=fwd?[best.sg.ux,best.sg.uz]:[-best.sg.ux,-best.sg.uz];
+  const side=((pl.anchor[0]-best.qx)*(-dir[1])+(pl.anchor[1]-best.qz)*dir[0])>=0?1:-1;
+  let cross=null,cd=1e9;
+  for(const c of(data.signs||[])){if(c.k!=='crossing')continue;
+   const d=Math.hypot(c.x-best.qx,c.z-best.qz);if(d<cd){cd=d;cross=c;}}
+  let stop=null,sd=1e9;
+  for(const st of busStops){if(st.cls==='C')continue;
+   const d=Math.hypot(st.centerX-best.qx,st.centerZ-best.qz);
+   if(d<sd){sd=d;stop=st;}}
+  pl.access={x:best.qx,z:best.qz,ri:best.sg.ri,seg:best.sg.i,a:best.sg.a,b:best.sg.b,
+   dir,side,snap_m:Math.round(best.d),road:r.n||'vía sin nombre',cls:r.c,
+   crossing_m:cross?Math.round(cd):null,
+   bus_stop:stop&&sd<180?{name:stop.name||'',lines:stop.lines||[],dist_m:Math.round(sd)}:null};
+  pl.status=best.d<=160?'listo':'revisar-acceso';};
+ lifePlaces.forEach(snap);lifePortals.forEach(snap);
+ // Cobertura total: cada segmento de la red queda en una zona.
+ const zoneSegs={},zoneKm={};let segTotal=0;
+ for(const sg of segs){const zn=lifeZoneAt((sg.a[0]+sg.b[0])/2,(sg.a[1]+sg.b[1])/2);
+  if(!zn)continue;sg.zone=zn.id;segTotal++;
+  zoneSegs[zn.id]=(zoneSegs[zn.id]||0)+1;
+  zoneKm[zn.id]=(zoneKm[zn.id]||0)+sg.L/1000;}
+ // Puertas de zona: transiciones reales de la red donde cambia la
+ // zona, preferencia por vías principales y separación mínima.
+ const rank={secondary:0,tertiary:1,unclassified:2,residential:3,living_street:4};
+ const cands=[];
+ for(const sg of segs){if(sg.r.roundabout||sg.r.bridge||sg.L<18)continue;
+  const za=lifeZoneAt(sg.a[0],sg.a[1]),zb=lifeZoneAt(sg.b[0],sg.b[1]);
+  if(!za||!zb||za.id===zb.id)continue;
+  for(const fwd of[true,false]){if(!legalDir(sg.r,fwd))continue;
+   const from=fwd?za:zb,to=fwd?zb:za,pt=fwd?sg.a:sg.b;
+   cands.push({x:pt[0],z:pt[1],dir:fwd?[sg.ux,sg.uz]:[-sg.ux,-sg.uz],
+    from:from.id,to:to.id,zone:to,ri:sg.ri,seg:sg.i,cls:sg.r.c,
+    road:sg.r.n||'',rank:rank[sg.r.c]??5});}}
+ cands.sort((a,b)=>a.rank-b.rank);
+ lifeGateways=[];
+ for(const c of cands){if(lifeGateways.length>=90)break;
+  if(lifeGateways.some(g=>Math.hypot(g.x-c.x,g.z-c.z)<150))continue;
+  lifeGateways.push(c);}
+ window.__citiLife={zones:lifeZones.length,places:lifePlaces.length,
+  portals:lifePortals.length,poiAdded,ready:lifePlaces.filter(x=>x.status==='listo').length,
+  review:lifePlaces.filter(x=>x.status!=='listo').map(x=>x.id+':'+(x.access?x.access.snap_m:'-')),
+  gateways:lifeGateways.length,segmentsAssigned:segTotal,segmentsTotal:segs.length,
+  zoneSegs,zoneKm:Object.fromEntries(Object.entries(zoneKm).map(([k,v])=>[k,+v.toFixed(1)])),
+  maxSnap:Math.max(0,...lifePlaces.map(x=>x.access?x.access.snap_m:999)),
+  withCrossing:lifePlaces.filter(x=>x.access&&x.access.crossing_m!==null&&x.access.crossing_m<=80).length,
+  withBus:lifePlaces.filter(x=>x.access&&x.access.bus_stop).length};
+ window.__citiLifePlaces=lifePlaces;window.__citiLifePortals=lifePortals;
+ window.__citiLifeGateways=lifeGateways;}
+
 // Carril compartido (v5.13): lanes=1 sin oneway = un solo carril legal
 // en AMBOS sentidos (513 vías, 27,9 km). No es 1+1 (pintaría dos
 // carriles donde hay uno) ni sentido único (prohibiría circular al
@@ -58,7 +174,7 @@ let busStops=[],busStopGrid=new Map(),directedGraph=null,busRoutes=[];
 const isSharedRoad=r=>!!r&&!r.oneway&&!r.roundabout&&((r.lf||0)+(r.lb||0)===1);
 const legalLanes=(r,fwd)=>isSharedRoad(r)?1:(fwd?(r.lf||0):(r.lb||0));
 const legalDir=(r,fwd)=>legalLanes(r,fwd)>0;
-const SIGN_NAMES={'R-1':'Ceda el paso','R-2':'STOP','R-101':'Entrada prohibida','R-301':'Velocidad máxima','R-302':'Giro a la izquierda prohibido','R-303':'Giro a la derecha prohibido','R-305':'Adelantamiento prohibido','R-307':'Parada y estacionamiento prohibidos','R-308':'Estacionamiento prohibido','R-309':'Zona de estacionamiento limitado','R-400':'Sentido obligatorio','R-402':'Intersección de sentido giratorio','R-403':'Únicas direcciones permitidas','P-1':'Intersección con prioridad','P-2':'Intersección con prioridad a la derecha','P-3':'Semáforos','P-4':'Intersección con circulación giratoria','P-20a':'Paso para peatones','P-25':'Circulación en los dos sentidos','S-13':'Paso para peatones','S-15a':'Calle sin salida','S-17':'Estacionamiento','S-19':'Parada de autobús','S-47':'Calle residencial','S-51a':'Carril reservado a autobuses','R-407a':'Vía reservada a ciclos','R-3':'Calzada con prioridad','R-4':'Fin de calzada con prioridad','R-401b':'Paso obligatorio','P-13':'Curva peligrosa','P-14':'Curvas peligrosas','P-15':'Resalto','P-15a':'Badén','P-15b':'Resalto','P-16':'Pendiente','P-17':'Estrechamiento','P-19':'Pavimento deslizante','P-20c':'Peatones','P-22a':'Ciclistas','P-22b':'Ciclistas','P-26':'Desprendimientos','P-27':'Muelle','P-31':'Congestión','P-32':'Obstrucción en la calzada','P-33':'Visibilidad reducida','S-11':'Sentido único','S-200':'Preseñalización de glorieta','S-203':'Carriles en glorieta','S-800':'Panel complementario'};
+const SIGN_NAMES={'R-1':'Ceda el paso','R-2':'STOP','R-101':'Entrada prohibida','R-301':'Velocidad máxima','R-302':'Giro a la izquierda prohibido','R-303':'Giro a la derecha prohibido','R-305':'Adelantamiento prohibido','R-307':'Parada y estacionamiento prohibidos','R-308':'Estacionamiento prohibido','R-309':'Zona de estacionamiento limitado','R-400':'Sentido obligatorio','R-402':'Intersección de sentido giratorio','R-403':'Únicas direcciones permitidas','P-1':'Intersección con prioridad','P-2':'Intersección con prioridad a la derecha','P-3':'Semáforos','P-4':'Intersección con circulación giratoria','P-20a':'Paso para peatones','P-25':'Circulación en los dos sentidos','S-13':'Paso para peatones','S-15a':'Calle sin salida','S-17':'Estacionamiento','S-19':'Parada de autobús','S-47':'Calle residencial','S-51a':'Carril reservado a autobuses','R-407a':'Vía reservada a ciclos','R-3':'Calzada con prioridad','R-4':'Fin de calzada con prioridad','R-401b':'Paso obligatorio','P-13':'Curva peligrosa','P-14':'Curvas peligrosas','P-15':'Resalto','P-15a':'Badén','P-15b':'Resalto','P-16':'Pendiente','P-17':'Estrechamiento','P-19':'Pavimento deslizante','P-20c':'Peatones','P-22a':'Ciclistas','P-22b':'Ciclistas','P-26':'Desprendimientos','P-27':'Muelle','P-31':'Congestión','P-32':'Obstrucción en la calzada','P-33':'Visibilidad reducida','S-11':'Sentido único','S-200':'Preseñalización de glorieta','S-203':'Carriles en glorieta','S-800':'Panel complementario','P-21':'Niños','S-28':'Poblado','S-700':'Orientación urbana','S-720':'Lugar de interés'};
 function gridAdd(grid,x,z,item,cell=50){const k=Math.floor(x/cell)+','+Math.floor(z/cell);
  if(!grid.has(k))grid.set(k,[]);grid.get(k).push(item);}
 // Combos de giro por carril en la planta (v5.2), como las flechas
@@ -196,6 +312,53 @@ function buildRoadIndex(data){roadSegs=[];roadGrid=new Map();
    addEdge(up,id,{kind:'bus_stop_in',ri:st.ri,cls:st.cls,length:0});
    addEdge(id,down,{kind:'bus_stop_out',ri:st.ri,cls:st.cls,length:0});
    stopEdges+=2;}
+  // Nodos de vida (v5.14): lugares/portales colgando de su acceso
+  // legal + rutas origen-destino por escenario (Dijkstra). Los actores
+  // futuros nacen aquí o en un portal y desaparecen al llegar.
+  let lifeEdges=0;const lifeNodes=[];
+  for(const pl of[...lifePlaces,...lifePortals]){
+   if(!pl.access||pl.status==='sin-acceso')continue;
+   const id=(pl.external?'portal:':'life:')+pl.id;
+   pl.nodeId=id;lifeNodes.push(pl);
+   gNodes.set(id,{id,x:pl.access.x,z:pl.access.z,kind:pl.external?'portal':'place',
+    name:pl.name,zone:pl.zone||'',type:pl.type,confidence:pl.confidence});
+   const a=pl.access.a,b=pl.access.b,r=data.roads[pl.access.ri];
+   for(const fwd of[true,false]){
+    if(r.roundabout?fwd!==((r.lf||0)>0):!legalDir(r,fwd))continue;
+    const up=nodeId(fwd?a:b),down=nodeId(fwd?b:a);
+    addEdge(up,id,{kind:'life_in',place:pl.id,length:0});
+    addEdge(id,down,{kind:'life_out',place:pl.id,length:0});
+    lifeEdges+=2;}}
+  const dijkstra=src=>{const dist=new Map([[src,0]]),prev=new Map(),pq=[[0,src]];
+   while(pq.length){let bi=0;for(let i=1;i<pq.length;i++)if(pq[i][0]<pq[bi][0])bi=i;
+    const[d,u]=pq.splice(bi,1)[0];if(d>(dist.get(u)??1e18))continue;
+    for(const e of adj.get(u)||[]){const nd=d+(e.length||0);
+     if(nd<(dist.get(e.to)??1e18)){dist.set(e.to,nd);prev.set(e.to,u);pq.push([nd,e.to]);}}}
+   return{dist,prev};};
+  const od={},tripsByScenario={};let odPairs=0,odReachable=0;
+  for(const src of lifeNodes){const{dist}=dijkstra(src.nodeId);od[src.id]={};
+   for(const dst of lifeNodes){if(dst===src)continue;odPairs++;
+    const d=dist.get(dst.nodeId);
+    if(d!==undefined){odReachable++;od[src.id][dst.id]=Math.round(d);}}}
+  let seed=20261231;const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
+  for(const sc of(lifeData&&lifeData.scenarios)||[]){
+   const trips=[];
+   for(let i=0;i<70;i++){
+    const pick=()=>{let tot=0;const ws=lifeNodes.map(pl=>{
+      const w=(sc.weights[pl.type]||1)*(pl.intensity||3)*(pl.external?1.4:1);
+      tot+=w;return w;});let x=rnd()*tot;
+     for(let k=0;k<lifeNodes.length;k++){x-=ws[k];if(x<=0)return lifeNodes[k];}
+     return lifeNodes[lifeNodes.length-1];};
+    const a=pick(),b=pick();if(!a||!b||a===b)continue;
+    const d=od[a.id]&&od[a.id][b.id];if(d===undefined||d<120)continue;
+    trips.push({from:a.id,to:b.id,fromName:a.name,toName:b.name,
+     metres:d,actor:b.type==='school'?'nino':b.type==='health'?'mayor':
+      b.type==='station'?'peaton':b.type==='university'?'estudiante':'coche'});}
+   tripsByScenario[sc.id]=trips;}
+  window.__citiLifeOD={nodes:lifeNodes.length,edges:lifeEdges,pairs:odPairs,
+   reachable:odReachable,reachablePct:odPairs?+(100*odReachable/odPairs).toFixed(1):0,
+   scenarios:Object.fromEntries(Object.entries(tripsByScenario).map(([k,v])=>[k,v.length]))};
+  window.__citiLifeTrips=tripsByScenario;window.__citiLifeMatrix=od;
   directedGraph={nodes:gNodes,edges:gEdges,adj};
   window.__citiDirectedGraph=directedGraph;window.__citiBusStopList=busStops;
   window.__citiGraph={nodes:gNodes.size,edges:gEdges.length,stopEdges,
@@ -329,10 +492,11 @@ function flatPolySubdiv(pts,yOff,color,pos,col,maxEdge=18){
  for(const f of faces)sub(pts[f[0]],pts[f[1]],pts[f[2]],0);
 }
 async function init(){
- const [data,rel,par]=await Promise.all([
+ const [data,rel,par,zonas]=await Promise.all([
   fetch('data/girona.json').then(r=>r.json()),
   fetch('data/relieve.json').then(r=>r.json()),
-  fetch('data/paradas.json').then(r=>r.ok?r.json():null).catch(()=>null)]);
+  fetch('data/paradas.json').then(r=>r.ok?r.json():null).catch(()=>null),
+  fetch('data/zonas.json').then(r=>r.ok?r.json():null).catch(()=>null)]);
  relief={grid:rel.meta.grid,elev_m:rel.elev_m};
  window.__citiParadasRaw=par;
  for(const r of data.roads)r.shared=isSharedRoad(r)?1:0;
@@ -1023,6 +1187,7 @@ async function init(){
      tri(pos,base[i],base[j],top[j]);tri(pos,base[i],top[j],top[i]);
      for(let k=0;k<6;k++)col.push(c.r*.92,c.g*.92,c.b*.92);}}});
   layers.edificios.add(new THREE.Mesh(merged(pos,col),new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,flatShading:true})));}
+ prepareLife(data,zonas); // zonas/lugares sobre la red final, antes de pintar
  // Señalización horizontal procedural (auditada): calzada centrada en la
  // envolvente (carriles de lane_w, márgenes = aparcamiento sin pintar),
  // recorte en cruces para no atravesar la caja del cruce, sin línea central
@@ -1369,6 +1534,38 @@ async function init(){
     busWord(bc[0],bc[1],dir[0],dir[1],y+.00003);
     painted++;}
    sigCounts.busStopZones=painted;}
+  // Marcas horizontales de zona/lugar (v5.14): umbral de acceso,
+  // zigzag amarillo donde no se para (escuela/salud/estación/mercado)
+  // y chevrons de entrada; puertas de zona con banda de color.
+  {let placeMarks=0,zigzags=0,gateMarks=0;
+   const rules=(lifeData&&lifeData.signRules)||{};
+   for(const pl of[...lifePlaces,...lifePortals]){
+    if(!pl.access||pl.status==='revisar-acceso')continue;
+    const r=data.roads[pl.access.ri];if(!r||r.roundabout)continue;
+    const total=(r.lf||0)+(r.lb||0),laneW=total?Math.min(Math.max(r.lane_w||3,3),r.w/total):3,
+     carW=Math.max(3,total*laneW),dir=pl.access.dir,n=[-dir[1],dir[0]],
+     col=new THREE.Color(LIFE_COLORS[pl.type]||0xffffff),y=.00566;
+    const P=(lon,lat)=>[pl.access.x+dir[0]*lon+n[0]*lat,
+                         pl.access.z+dir[1]*lon+n[1]*lat];
+    bar(P(0,-carW/2+.15),P(0,carW/2-.15),.22,col,y);placeMarks++;
+    const hz=(rules[pl.type]||{}).horizontal||[];
+    if(hz.includes('zigzag-amarillo-acceso')){
+     const latIn=carW/2-1.15,latOut=carW/2-.18;let flip=1;
+     for(let d=-9;d+2.25<=9;d+=2.25){
+      bar(P(d,flip>0?latIn:latOut),P(d+2.25,flip>0?latOut:latIn),.09,yellow,y);
+      flip*=-1;}zigzags++;}
+    if(hz.includes('chevrons'))for(const lon of[-5,5]){
+     poly([P(lon+1.4,0),P(lon-.8,1.0),P(lon-.8,-1.0)],col,y+.00002);}}
+   for(const g of lifeGateways){
+    const r=data.roads[g.ri];if(!r)continue;
+    const total=(r.lf||0)+(r.lb||0),laneW=total?Math.min(Math.max(r.lane_w||3,3),r.w/total):3,
+     carW=Math.max(3,total*laneW),dir=g.dir,n=[-dir[1],dir[0]],
+     col=new THREE.Color(g.zone.speed_kmh<=20?0xd92323:0x18c8b9),y=.00564;
+    const P=(lon,lat)=>[g.x+dir[0]*lon+n[0]*lat,g.z+dir[1]*lon+n[1]*lat];
+    bar(P(2,-carW/2+.15),P(2,carW/2-.15),.26,col,y);
+    poly([P(5.2,0),P(3.2,1.1),P(3.2,-1.1)],col,y+.00002);gateMarks++;}
+   sigCounts.lifePlaceMarks=placeMarks;sigCounts.lifeZigzags=zigzags;
+   sigCounts.lifeGatewayMarks=gateMarks;}
   // Cebras en pasos OSM: franjas dentro de la calzada, no sobre vías de servicio
   for(const sg of (data.signs||[]).filter(x=>x.k==='crossing')){
    let best=null,bd=1e9;for(const r of data.roads)for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1],dx=b[0]-a[0],dz=b[1]-a[1],L2=dx*dx+dz*dz||1;let t=((sg.x-a[0])*dx+(sg.z-a[1])*dz)/L2;t=Math.max(0,Math.min(1,t));const d=Math.hypot(sg.x-(a[0]+dx*t),sg.z-(a[1]+dz*t));if(d<bd){bd=d;best={a,b,r};}}
@@ -1791,6 +1988,31 @@ async function init(){
    const dir=[(node[0]-a[0])/dl,(node[1]-a[1])/dl];
    return addExtra(code,baseAt(w.pt,dir,r.w/2+.65),prio,label,minD);};
   const shortName=n=>(n||'').replace(/^(Carrer|Calle|Avinguda|Avenida|Passeig|Paseo|Plaça|Plaza|Camí|Camino|Ronda|Travessera)\s+(de\s+la\s+|de\s+les\s+|de\s+l'|de\s+|d')?/i,'').slice(0,22);
+  // --- Zonas de vida (v5.14): vertical específica por lugar y puerta
+  // de zona, por el sistema de postes/combos existente (auditoría de
+  // despeje incluida). Curado/inferido: avisa y enseña, no inventario.
+  {let placeSigns=0,gateSigns=0;const rules=(lifeData&&lifeData.signRules)||{};
+   for(const pl of[...lifePlaces,...lifePortals]){
+    if(!pl.access||pl.status==='revisar-acceso')continue;
+    const r=data.roads[pl.access.ri];if(!r||r.roundabout)continue;
+    const dir=pl.access.dir,
+     back=[pl.access.x-dir[0]*26,pl.access.z-dir[1]*26],
+     base=baseAt(back,dir,r.w/2+.65),
+     list=(rules[pl.type]||{}).vertical||[['P-20c','peatones'],['S-720','{name}']];
+    list.slice(0,3).forEach(([code,label],i)=>{
+     const lab=String(label).replace('{name}',shortName(pl.name)||pl.name.slice(0,22));
+     if(addExtra(code,base,code.startsWith('R-')?1:code.startsWith('P-')?3:4,lab,0))placeSigns++;});}
+   for(const g of lifeGateways){
+    const r=data.roads[g.ri];if(!r)continue;
+    const pt=[g.x+g.dir[0]*8,g.z+g.dir[1]*8],
+     base=baseAt(pt,g.dir,r.w/2+.65);
+    if(addExtra('S-700',base,4,shortName(g.zone.name)||g.zone.name.slice(0,22),0))gateSigns++;
+    const code=g.zone.speed_kmh<=20?'S-47':'R-301',
+     lab=g.zone.speed_kmh<=20?'20':String(g.zone.speed_kmh);
+    if(addExtra(code,base,2,lab,0))gateSigns++;
+    if(addExtra('P-20c',base,3,'peatones',0))gateSigns++;}
+   window.__citiLifeSigns={placeSigns,gateSigns,
+    total:placeSigns+gateSigns}; }
   // --- Glorietas: S-200 con salidas numeradas en orden antihorario y
   // nombres OSM, S-203 si hay 2+ carriles de entrada, R-401b junto a
   // ceda+giratorio (combo de 3), S-300/S-700 en cada salida.
@@ -2757,7 +2979,7 @@ async function init(){
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  buildRoadIndex(data); // índice semántico Profe sobre la geometría final
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual) flechitas de orientación por carril y combos de giro izquierda/recto/derecha por carril en la planta (próximo cruce en ámbar con distancia y movimientos de mi carril) para orientarse y saber cuándo girar en primera persona; carrocería fina estilo GT elegante con capó inclinado subido, frontal/trasera afinados (faros rasgados, pilotos redondos, difusor y escapes), pilares/esquinas de ventana más finos y espejos laterales modernos de carcasa ovalada baja en la base del pilar A/esquina de la puerta (posición de los círculos de Samuel), al color de la carrocería y orientados al conductor para verlos girando la cabeza sin tapar pantallas; detalles finos de carrocería (nervios del capó, juntas de puerta, matrículas, reflectores, spoiler y llantas de radios) y cabeza 3D flotante transparente en la posición y altura del piloto sentado, que gira mirando hacia donde mira la cámara sin tapar la vista; espejos laterales un poco más hacia el habitáculo (rayas verdes de Samuel en planta, no sobre el capó) y ajuste horizontal del asiento/cabeza hacia los lados (±10 cm, guardado) en el panel Vista; mensajes de acción del cuadro y la computadora parpadean al aparecer/cambiar (urgente frenar en rojo-ámbar con recordatorio, texto siempre legible); paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas; pasos de rueda reparados en las 4 llantas con aleta y paso recortado, y señales verticales +15 % y otro +5 % general (+10 % rotonda/dirección con letras), colores oficiales saturados con bordes/halos de máximo contraste y esquinas fuera de calzada · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe) · capa de paradas de autobús: ${window.__citiBusStops?window.__citiBusStops.total:0} paradas OSM con nombre/líneas re-extraídos (A ${window.__citiBusStops?window.__citiBusStops.A:0} listas con zona reservada, B ${window.__citiBusStops?window.__citiBusStops.B:0} en carril/bahía, C ${window.__citiBusStops?window.__citiBusStops.C:0} a revisar sin pintar ni rutear), zona BUS de 20 m sin aparcamiento, bahía en margen o ensanche mínimo donde faltaba sitio y marquesina solo donde OSM dice shelter · carril compartido legal en ambos sentidos en ${window.__citiShared?window.__citiShared.roads:0} vías de un carril (Profe, combos, planta y grafo ya no lo tratan como sentido único) · grafo dirigido base desde la geometría final (${window.__citiGraph?window.__citiGraph.nodes:0} nodos, ${window.__citiGraph?window.__citiGraph.edges:0} aristas por sentido legal, paradas A/B como nodos) listo para el tráfico por capas`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual) flechitas de orientación por carril y combos de giro izquierda/recto/derecha por carril en la planta (próximo cruce en ámbar con distancia y movimientos de mi carril) para orientarse y saber cuándo girar en primera persona; carrocería fina estilo GT elegante con capó inclinado subido, frontal/trasera afinados (faros rasgados, pilotos redondos, difusor y escapes), pilares/esquinas de ventana más finos y espejos laterales modernos de carcasa ovalada baja en la base del pilar A/esquina de la puerta (posición de los círculos de Samuel), al color de la carrocería y orientados al conductor para verlos girando la cabeza sin tapar pantallas; detalles finos de carrocería (nervios del capó, juntas de puerta, matrículas, reflectores, spoiler y llantas de radios) y cabeza 3D flotante transparente en la posición y altura del piloto sentado, que gira mirando hacia donde mira la cámara sin tapar la vista; espejos laterales un poco más hacia el habitáculo (rayas verdes de Samuel en planta, no sobre el capó) y ajuste horizontal del asiento/cabeza hacia los lados (±10 cm, guardado) en el panel Vista; mensajes de acción del cuadro y la computadora parpadean al aparecer/cambiar (urgente frenar en rojo-ámbar con recordatorio, texto siempre legible); paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas; pasos de rueda reparados en las 4 llantas con aleta y paso recortado, y señales verticales +15 % y otro +5 % general (+10 % rotonda/dirección con letras), colores oficiales saturados con bordes/halos de máximo contraste y esquinas fuera de calzada · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe) · capa de paradas de autobús: ${window.__citiBusStops?window.__citiBusStops.total:0} paradas OSM con nombre/líneas re-extraídos (A ${window.__citiBusStops?window.__citiBusStops.A:0} listas con zona reservada, B ${window.__citiBusStops?window.__citiBusStops.B:0} en carril/bahía, C ${window.__citiBusStops?window.__citiBusStops.C:0} a revisar sin pintar ni rutear), zona BUS de 20 m sin aparcamiento, bahía en margen o ensanche mínimo donde faltaba sitio y marquesina solo donde OSM dice shelter · carril compartido legal en ambos sentidos en ${window.__citiShared?window.__citiShared.roads:0} vías de un carril (Profe, combos, planta y grafo ya no lo tratan como sentido único) · grafo dirigido base desde la geometría final (${window.__citiGraph?window.__citiGraph.nodes:0} nodos, ${window.__citiGraph?window.__citiGraph.edges:0} aristas por sentido legal, paradas A/B como nodos) listo para el tráfico por capas · zonas de vida v5.14: ${window.__citiLife?window.__citiLife.zones:0} zonas cubriendo ${window.__citiLife?window.__citiLife.segmentsAssigned:0}/${window.__citiLife?window.__citiLife.segmentsTotal:0} segmentos, ${window.__citiLife?window.__citiLife.ready:0}/${window.__citiLife?window.__citiLife.places:0} lugares con acceso listo + ${window.__citiLife?window.__citiLife.portals:0} portales externos (Trueta, Estadi, Salt, Sant Feliu, Santa Coloma), ${window.__citiLife?window.__citiLife.gateways:0} puertas de zona en transiciones reales, vertical/horizontal específica por tipo de lugar y matriz origen-destino ${window.__citiLifeOD?window.__citiLifeOD.reachablePct:0}% alcanzable con escenarios escolar/punta/mercado/comercio/ocio/partido/sábado listos para actores (curado sobre OSM, no inventario oficial)`;
 }
 
 // ===== Coche jugador 4,5×1,8 m: dirección hidráulica, peso e inercia =====
@@ -3464,7 +3686,11 @@ function locateCar(){
  else if(!legal||sideLat<-0.4)wrong=true;
  else lane=Math.max(1,Math.min(legal,Math.floor(Math.max(0,sideLat)/laneW)+1));
  const limit=r.maxspeed||(r.c==='living_street'?20:['secondary','tertiary'].includes(r.c)?50:30);
+ const zone=lifeZoneAt(P.x,P.z),nearPlace=lifeNearestPlace(P.x,P.z,90);
  return {road:r,name:r.n||'vía sin nombre',cls:r.c,dist:best.d,lat,sideLat,fwd,
+  zone:zone?zone.name:'',zoneId:zone?zone.id:'',zoneKind:zone?zone.kind:'',
+  place:nearPlace?nearPlace.place.name:'',placeType:nearPlace?nearPlace.place.type:'',
+  placeDist:nearPlace?Math.round(nearPlace.dist):null,
   legal,lane,laneW,limit,limitSrc:r.maxspeed?'OSM':'inferido',conf:r.conf||'inferido',
   roundabout:!!r.roundabout,shared:!!r.shared,wrong,onRoad:best.d<=r.w/2+1.5,ux:best.sg.ux,uz:best.sg.uz};}
 function nearbySigns(){
@@ -3535,6 +3761,14 @@ function profeMessage(now){
   (busAhead.st.lines.length?' · líneas '+busAhead.st.lines.slice(0,4).join(', '):'')+
   ' a '+Math.max(1,Math.round(busAhead.ahead))+' m. No invadir la zona reservada; ceder al bus que sale en poblado.','busstop'];
  if(loc.shared)return['En '+loc.name+': un carril compartido en ambos sentidos. Reduce, arrímate a tu derecha y cede si no cabéis.','shared'];
+ if(loc.place&&loc.placeDist!==null&&loc.placeDist<55)
+  return['Zona '+(loc.zone||'de vida')+' · '+loc.place+' a '+loc.placeDist+' m. '+
+   (loc.placeType==='school'?'Hora escolar: niños pueden salir entre coches; no parar en el zigzag.':
+    loc.placeType==='health'?'Acceso sanitario: deja libre la entrada y espera peatones lentos.':
+    loc.placeType==='station'?'Estación: taxis, buses y peatones con maletas cruzando.':
+    loc.placeType==='market'?'Mercado: reparto, mayores y cruces inesperados.':
+    loc.placeType==='university'?'Campus: bicis y patinetes por ambos lados.':
+    'Vida de barrio: peatones y maniobras de aparcamiento.'),'life'+loc.placeType];
  const nxt=near.find(s=>s.ahead>6);
  if(nxt)return['En '+loc.name+', carril '+(loc.lane||'—')+' de '+(loc.legal||'—')+', límite '+loc.limit+'. Delante: '+nxt.code+' '+nxt.name+'.','next'+nxt.code];
  return['En '+loc.name+', carril '+(loc.lane||'—')+' de '+(loc.legal||'—')+', límite '+loc.limit+'. Rutina: espejos, intermitente, posición, velocidad.','cruise'];}
@@ -3622,6 +3856,11 @@ function profeLesson(){
  if(has(['R-307','R-308','R-309']))return['Parada/estacionamiento','Lee la señal: parar, estacionar o zona limitada no es lo mismo.'];
  if(has(['P-25']))return['Doble sentido','Mantén tu derecha; el de frente también tiene carril.'];
  if(has(['S-15a']))return['Sin salida','Prevé la maniobra de vuelta sin invadir aceras.'];
+ if(loc&&loc.placeType==='school')return['Zona escolar','Niños imprevisibles: velocidad corta, no parar en el acceso y buscar el paso.'];
+ if(loc&&loc.placeType==='health')return['Acceso sanitario','No bloquear urgencias/consultas; peatón mayor puede tardar en cruzar.'];
+ if(loc&&loc.placeType==='station')return['Estación','Prevé taxi/bus que sale y peatón con maleta mirando el móvil.'];
+ if(loc&&loc.placeType==='market')return['Mercado','Reparto y peatones cargados: deja hueco y no invadas carga/descarga.'];
+ if(loc&&loc.zoneKind==='historic')return['Barri Vell','Prioridad peatonal en la práctica: 20, reparto por horario y turistas.'];
  const pool=[['Rutina','Espejos → intermitente → ángulo muerto → posición → velocidad.'],
   ['Distancia','Deja espacio para detenerte: unos 2 segundos con el de delante.'],
   ['Ángulo muerto','El espejo no lo ve todo: vistazo lateral antes de moverte.'],
@@ -3900,6 +4139,15 @@ function drawProfeCanvas(c,W,H,kmh,gear){
    c.strokeStyle='#fff';c.lineWidth=1.6;c.stroke();
    c.fillStyle='#fff';c.font='bold 8px system-ui';c.textAlign='center';
    c.fillText('BUS',x,y+3);c.textAlign='left';}
+ // lugares de vida cercanos en planta: punto de color por tipo
+ for(const pl of lifePlaces){if(!pl.access)continue;
+  const[x,y]=X(pl.access.x,pl.access.z);
+  if(x<8||x>plantW-8||y<10||y>H-10)continue;
+  c.fillStyle='#'+(LIFE_COLORS[pl.type]||0xffffff).toString(16).padStart(6,'0');
+  c.beginPath();c.arc(x,y,6,0,7);c.fill();
+  c.strokeStyle='#07131c';c.lineWidth=1.4;c.stroke();
+  c.fillStyle='#07131c';c.font='bold 8px system-ui';c.textAlign='center';
+  c.fillText((pl.type||'?')[0].toUpperCase(),x,y+3);c.textAlign='left';}
  // tráfico del simulacro si está activo
  if(typeof traffic!=='undefined')for(const t of traffic){if(!t.g.visible)continue;
   const[x,y]=X(CX+Math.cos(t.theta)*t.r,CZ+Math.sin(t.theta)*t.r);
@@ -3964,9 +4212,10 @@ function drawProfeCanvas(c,W,H,kmh,gear){
   ['Señales',PROFE.near.length?PROFE.near.slice(0,2)
     .map(x=>x.code+' '+Math.max(1,Math.round(x.ahead))+'m').join(' · ')+
     (PROFE.near.length>2?' +'+(PROFE.near.length-2):''):'—','#bfe8d8'],
+  ['Zona',(loc&&loc.zone?loc.zone:'—')+(loc&&loc.place?' · '+loc.place+' '+loc.placeDist+'m':''),'#9fd8d2'],
   ['Detención','≈'+Math.round(stopM)+'m · pend. '+
    (P.grade>=0?'+':'')+Math.round(P.grade*100)+'%'+(narrow?'':' · '+(input.gas?'gas':input.brake?'freno':'sin pedal')),'#fff']];
- let ry=H*0.42;
+ let ry=H*0.40;
  for(const[label,val,col]of rows){
   const isAction=label==='Acción',flashing=isAction&&aFlash.active;
   if(flashing){const[bg,,bd]=flashColors(aFlash);
@@ -3978,7 +4227,7 @@ function drawProfeCanvas(c,W,H,kmh,gear){
   c.fillText(label.toUpperCase(),px,ry);
   c.fillStyle=flashing?flashColors(aFlash)[1]:col;
   c.font=(isAction?'bold ':'')+Math.round(22*Math.min(k,1))+'px system-ui';
-  c.fillText(fitText(c,val,pw-112*k),px+112*k,ry);ry+=H*0.065;}
+  c.fillText(fitText(c,val,pw-112*k),px+112*k,ry);ry+=H*0.055;}
  // lección contextual de manual
  const[ltitle,ltext]=profeLesson(),ly2=H*0.735;
  const lFlash=flashState(LESSON_FLASH,ltitle+'|'+ltext,1);

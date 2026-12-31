@@ -1,0 +1,1655 @@
+{
+ "meta": {
+  "nombre": "Citi-DGT zonas de vida Girona 3 km",
+  "version": "v5.14",
+  "fuente": "Lugares reales del análisis 31-12-2026 anclados a calles/paradas OSM del mapa; acceso ajustado en runtime a la vía legal más cercana. No es inventario oficial de accesos: confianza por lugar.",
+  "coords": "x este, z sur, metros desde 41.977,2.820",
+  "nota": "Lo inferido/curado avisa y genera vida; no puntuar como inventario real."
+ },
+ "zones": [
+  {
+   "id": "barri-vell",
+   "name": "Barri Vell–Mercadal",
+   "center": [
+    330,
+    -820
+   ],
+   "radius_m": 560,
+   "kind": "historic",
+   "speed_kmh": 20,
+   "actors": [
+    "turista",
+    "peaton",
+    "reparto",
+    "ciclista"
+   ],
+   "schedules": [
+    {
+     "from": "07:00",
+     "to": "12:00",
+     "label": "reparto"
+    },
+    {
+     "from": "10:00",
+     "to": "22:00",
+     "label": "ocio"
+    }
+   ],
+   "confidence": "curado-sobre-red-OSM",
+   "territorial": true
+  },
+  {
+   "id": "eixample",
+   "name": "Eixample comercial",
+   "center": [
+    40,
+    -250
+   ],
+   "radius_m": 680,
+   "kind": "commerce",
+   "speed_kmh": 30,
+   "actors": [
+    "peaton",
+    "coche",
+    "reparto",
+    "moto",
+    "vmp"
+   ],
+   "schedules": [
+    {
+     "from": "08:30",
+     "to": "10:00",
+     "label": "punta"
+    },
+    {
+     "from": "17:30",
+     "to": "20:30",
+     "label": "comercio"
+    }
+   ],
+   "confidence": "curado-sobre-red-OSM",
+   "territorial": true
+  },
+  {
+   "id": "estacio",
+   "name": "Estación intermodal",
+   "center": [
+    -210,
+    -270
+   ],
+   "radius_m": 360,
+   "kind": "station",
+   "speed_kmh": 30,
+   "actors": [
+    "peaton",
+    "taxi",
+    "bus",
+    "autocar"
+   ],
+   "schedules": [
+    {
+     "from": "07:30",
+     "to": "09:30",
+     "label": "tren"
+    },
+    {
+     "from": "17:00",
+     "to": "20:00",
+     "label": "tren"
+    }
+   ],
+   "confidence": "curado-sobre-red-OSM",
+   "territorial": true
+  },
+  {
+   "id": "devesa-fontajau",
+   "name": "Devesa–Fontajau",
+   "center": [
+    -650,
+    -1150
+   ],
+   "radius_m": 760,
+   "kind": "park-sport",
+   "speed_kmh": 30,
+   "actors": [
+    "peaton",
+    "ciclista",
+    "coche",
+    "autocar"
+   ],
+   "schedules": [
+    {
+     "from": "09:00",
+     "to": "14:00",
+     "label": "mercado-mar-sab"
+    },
+    {
+     "from": "17:30",
+     "to": "22:00",
+     "label": "evento"
+    }
+   ],
+   "confidence": "curado-sobre-red-OSM",
+   "territorial": true
+  },
+  {
+   "id": "santa-eugenia",
+   "name": "Santa Eugènia–Can Gibert–Sant Narcís",
+   "center": [
+    -950,
+    300
+   ],
+   "radius_m": 900,
+   "kind": "barrio",
+   "speed_kmh": 30,
+   "actors": [
+    "peaton",
+    "bus",
+    "coche",
+    "nino"
+   ],
+   "schedules": [
+    {
+     "from": "08:45",
+     "to": "09:15",
+     "label": "escolar"
+    },
+    {
+     "from": "17:30",
+     "to": "20:00",
+     "label": "barrio"
+    }
+   ],
+   "confidence": "curado-sobre-red-OSM",
+   "territorial": true
+  },
+  {
+   "id": "montilivi-palau",
+   "name": "Montilivi–Palau",
+   "center": [
+    450,
+    950
+   ],
+   "radius_m": 820,
+   "kind": "campus-sport",
+   "speed_kmh": 30,
+   "actors": [
+    "estudiante",
+    "ciclista",
+    "bus",
+    "vmp"
+   ],
+   "schedules": [
+    {
+     "from": "08:30",
+     "to": "10:00",
+     "label": "campus"
+    },
+    {
+     "from": "17:30",
+     "to": "21:00",
+     "label": "deporte"
+    }
+   ],
+   "confidence": "curado-sobre-red-OSM",
+   "territorial": true
+  },
+  {
+   "id": "pedret-montjuic",
+   "name": "Pedret–Pont Major–Montjuïc–Sant Daniel",
+   "center": [
+    520,
+    -1450
+   ],
+   "radius_m": 720,
+   "kind": "residential",
+   "speed_kmh": 30,
+   "actors": [
+    "peaton",
+    "ciclista",
+    "coche",
+    "nino"
+   ],
+   "schedules": [
+    {
+     "from": "08:45",
+     "to": "09:15",
+     "label": "escolar"
+    },
+    {
+     "from": "18:00",
+     "to": "21:00",
+     "label": "paseo"
+    }
+   ],
+   "confidence": "curado-sobre-red-OSM",
+   "territorial": true
+  },
+  {
+   "id": "germans-sabat",
+   "name": "Germans Sàbat–Taialà–Domeny",
+   "center": [
+    -1150,
+    -1400
+   ],
+   "radius_m": 850,
+   "kind": "residential-school",
+   "speed_kmh": 30,
+   "actors": [
+    "nino",
+    "peaton",
+    "bus",
+    "coche"
+   ],
+   "schedules": [
+    {
+     "from": "08:45",
+     "to": "09:15",
+     "label": "escolar"
+    },
+    {
+     "from": "16:30",
+     "to": "17:15",
+     "label": "escolar"
+    }
+   ],
+   "confidence": "curado-sobre-red-OSM",
+   "territorial": true
+  },
+  {
+   "id": "vila-roja",
+   "name": "Vila-roja–Font de la Pólvora–Torre Gironella",
+   "center": [
+    1350,
+    -250
+   ],
+   "radius_m": 900,
+   "kind": "barrio",
+   "speed_kmh": 30,
+   "actors": [
+    "nino",
+    "peaton",
+    "bus",
+    "coche"
+   ],
+   "schedules": [
+    {
+     "from": "08:45",
+     "to": "09:15",
+     "label": "escolar"
+    },
+    {
+     "from": "17:00",
+     "to": "20:00",
+     "label": "barrio"
+    }
+   ],
+   "confidence": "curado-sobre-red-OSM",
+   "territorial": true
+  },
+  {
+   "id": "salut",
+   "name": "Salud dispersa",
+   "center": [
+    -250,
+    -250
+   ],
+   "radius_m": 1050,
+   "kind": "health",
+   "speed_kmh": 30,
+   "actors": [
+    "mayor",
+    "taxi",
+    "ambulancia",
+    "peaton"
+   ],
+   "schedules": [
+    {
+     "from": "08:00",
+     "to": "20:00",
+     "label": "consultas"
+    },
+    {
+     "from": "00:00",
+     "to": "24:00",
+     "label": "urgencias-cuap"
+    }
+   ],
+   "confidence": "curado-sobre-red-OSM",
+   "territorial": false
+  },
+  {
+   "id": "escoles",
+   "name": "Escuelas de barrio",
+   "center": [
+    -250,
+    250
+   ],
+   "radius_m": 1250,
+   "kind": "school",
+   "speed_kmh": 20,
+   "actors": [
+    "nino",
+    "familia",
+    "bus-escolar",
+    "peaton"
+   ],
+   "schedules": [
+    {
+     "from": "08:45",
+     "to": "09:15",
+     "label": "entrada"
+    },
+    {
+     "from": "16:30",
+     "to": "17:15",
+     "label": "salida"
+    }
+   ],
+   "confidence": "curado-sobre-red-OSM",
+   "territorial": false
+  },
+  {
+   "id": "parcs-rius",
+   "name": "Parques y ríos",
+   "center": [
+    -250,
+    -900
+   ],
+   "radius_m": 1150,
+   "kind": "park",
+   "speed_kmh": 30,
+   "actors": [
+    "peaton",
+    "ciclista",
+    "nino",
+    "perro"
+   ],
+   "schedules": [
+    {
+     "from": "09:00",
+     "to": "13:00",
+     "label": "paseo"
+    },
+    {
+     "from": "17:00",
+     "to": "21:00",
+     "label": "deporte"
+    }
+   ],
+   "confidence": "curado-sobre-red-OSM",
+   "territorial": false
+  }
+ ],
+ "places": [
+  {
+   "id": "catedral",
+   "name": "Catedral i Barri Vell",
+   "zone": "barri-vell",
+   "type": "historic",
+   "anchor": [
+    390,
+    -760
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 5
+  },
+  {
+   "id": "rambla",
+   "name": "Rambla de la Llibertat",
+   "zone": "barri-vell",
+   "type": "commerce",
+   "anchor": [
+    335,
+    -730
+   ],
+   "confidence": "road-anchor",
+   "intensity": 5
+  },
+  {
+   "id": "independencia",
+   "name": "Plaça de la Independència",
+   "zone": "barri-vell",
+   "type": "commerce",
+   "anchor": [
+    295,
+    -990
+   ],
+   "confidence": "road-anchor",
+   "intensity": 5
+  },
+  {
+   "id": "udg-barri-vell",
+   "name": "UdG Barri Vell",
+   "zone": "barri-vell",
+   "type": "university",
+   "anchor": [
+    430,
+    -880
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 4
+  },
+  {
+   "id": "mercat-lleo",
+   "name": "Mercat del Lleó",
+   "zone": "eixample",
+   "type": "market",
+   "anchor": [
+    300,
+    -285
+   ],
+   "confidence": "bus-stop-anchor",
+   "intensity": 5
+  },
+  {
+   "id": "santa-clara",
+   "name": "Eje comercial Santa Clara",
+   "zone": "eixample",
+   "type": "commerce",
+   "anchor": [
+    250,
+    -700
+   ],
+   "confidence": "road-anchor",
+   "intensity": 5
+  },
+  {
+   "id": "joan-maragall",
+   "name": "Eje Joan Maragall",
+   "zone": "eixample",
+   "type": "commerce",
+   "anchor": [
+    100,
+    -300
+   ],
+   "confidence": "road-anchor",
+   "intensity": 4
+  },
+  {
+   "id": "migdia-comercial",
+   "name": "Eje Migdia–Emili Grahit",
+   "zone": "eixample",
+   "type": "commerce",
+   "anchor": [
+    55,
+    180
+   ],
+   "confidence": "road-anchor",
+   "intensity": 4
+  },
+  {
+   "id": "clinica-bofill",
+   "name": "Clínica Bofill",
+   "zone": "eixample",
+   "type": "health",
+   "anchor": [
+    180,
+    -120
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 4
+  },
+  {
+   "id": "campus-centre",
+   "name": "Campus Centre UdG Medicina/Enfermería",
+   "zone": "eixample",
+   "type": "university",
+   "anchor": [
+    285,
+    300
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 4
+  },
+  {
+   "id": "estacio-tren",
+   "name": "Estación de tren Girona",
+   "zone": "estacio",
+   "type": "station",
+   "anchor": [
+    -230,
+    -270
+   ],
+   "confidence": "road-anchor",
+   "intensity": 5
+  },
+  {
+   "id": "estacio-bus",
+   "name": "Estació d'autobusos de Girona",
+   "zone": "estacio",
+   "type": "station",
+   "anchor": [
+    -360,
+    -90
+   ],
+   "confidence": "bus-stop-anchor",
+   "intensity": 5
+  },
+  {
+   "id": "parc-central",
+   "name": "Parc Central",
+   "zone": "estacio",
+   "type": "park",
+   "anchor": [
+    -80,
+    -430
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 4
+  },
+  {
+   "id": "taxi-estacio",
+   "name": "Parada taxi estación",
+   "zone": "estacio",
+   "type": "transport",
+   "anchor": [
+    -180,
+    -240
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 4
+  },
+  {
+   "id": "devesa",
+   "name": "Parc de la Devesa",
+   "zone": "devesa-fontajau",
+   "type": "park",
+   "anchor": [
+    -187,
+    -974
+   ],
+   "confidence": "road-anchor",
+   "intensity": 5
+  },
+  {
+   "id": "mercat-devesa",
+   "name": "Mercado Devesa mar/sáb",
+   "zone": "devesa-fontajau",
+   "type": "market",
+   "anchor": [
+    -583,
+    -1185
+   ],
+   "confidence": "road-anchor",
+   "intensity": 5
+  },
+  {
+   "id": "fontajau",
+   "name": "Pavelló Fontajau",
+   "zone": "devesa-fontajau",
+   "type": "sport",
+   "anchor": [
+    -800,
+    -1580
+   ],
+   "confidence": "road-anchor",
+   "intensity": 5
+  },
+  {
+   "id": "palau-firal",
+   "name": "Palau Firal / Auditori",
+   "zone": "devesa-fontajau",
+   "type": "civic",
+   "anchor": [
+    -650,
+    -900
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 4
+  },
+  {
+   "id": "santa-eugenia-comerc",
+   "name": "Comercio Santa Eugènia",
+   "zone": "santa-eugenia",
+   "type": "commerce",
+   "anchor": [
+    -580,
+    -320
+   ],
+   "confidence": "bus-stop-anchor",
+   "intensity": 4
+  },
+  {
+   "id": "institut-santa-eugenia",
+   "name": "Institut Santa Eugènia",
+   "zone": "santa-eugenia",
+   "type": "school",
+   "anchor": [
+    -900,
+    -100
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 4
+  },
+  {
+   "id": "cap-can-gibert",
+   "name": "CAP Can Gibert",
+   "zone": "santa-eugenia",
+   "type": "health",
+   "anchor": [
+    -1050,
+    250
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 4
+  },
+  {
+   "id": "sant-narcis",
+   "name": "Barrio Sant Narcís",
+   "zone": "santa-eugenia",
+   "type": "residential",
+   "anchor": [
+    -780,
+    850
+   ],
+   "confidence": "road-anchor",
+   "intensity": 3
+  },
+  {
+   "id": "can-gibert",
+   "name": "Can Gibert del Pla",
+   "zone": "santa-eugenia",
+   "type": "residential",
+   "anchor": [
+    -1200,
+    450
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 3
+  },
+  {
+   "id": "campus-montilivi",
+   "name": "Campus UdG Montilivi",
+   "zone": "montilivi-palau",
+   "type": "university",
+   "anchor": [
+    760,
+    1050
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 5
+  },
+  {
+   "id": "institut-montilivi",
+   "name": "Institut Montilivi",
+   "zone": "montilivi-palau",
+   "type": "school",
+   "anchor": [
+    520,
+    1250
+   ],
+   "confidence": "road-anchor",
+   "intensity": 4
+  },
+  {
+   "id": "cap-montilivi",
+   "name": "CAP Montilivi",
+   "zone": "montilivi-palau",
+   "type": "health",
+   "anchor": [
+    613,
+    523
+   ],
+   "confidence": "bus-stop-anchor",
+   "intensity": 4
+  },
+  {
+   "id": "complex-palau",
+   "name": "Complex Esportiu Palau",
+   "zone": "montilivi-palau",
+   "type": "sport",
+   "anchor": [
+    72,
+    1270
+   ],
+   "confidence": "bus-stop-anchor",
+   "intensity": 4
+  },
+  {
+   "id": "creu-palau",
+   "name": "Rotonda Creu de Palau",
+   "zone": "montilivi-palau",
+   "type": "transport",
+   "anchor": [
+    66,
+    1198
+   ],
+   "confidence": "road-anchor",
+   "intensity": 5
+  },
+  {
+   "id": "pedret",
+   "name": "Pedret",
+   "zone": "pedret-montjuic",
+   "type": "residential",
+   "anchor": [
+    495,
+    -1500
+   ],
+   "confidence": "bus-stop-anchor",
+   "intensity": 3
+  },
+  {
+   "id": "pont-major",
+   "name": "Pont Major",
+   "zone": "pedret-montjuic",
+   "type": "residential",
+   "anchor": [
+    250,
+    -1400
+   ],
+   "confidence": "road-anchor",
+   "intensity": 3
+  },
+  {
+   "id": "escola-montjuic",
+   "name": "Escola Montjuïc",
+   "zone": "pedret-montjuic",
+   "type": "school",
+   "anchor": [
+    637,
+    -1450
+   ],
+   "confidence": "bus-stop-anchor",
+   "intensity": 4
+  },
+  {
+   "id": "sant-daniel",
+   "name": "Sant Daniel",
+   "zone": "pedret-montjuic",
+   "type": "historic",
+   "anchor": [
+    1085,
+    -1290
+   ],
+   "confidence": "bus-stop-anchor",
+   "intensity": 3
+  },
+  {
+   "id": "torre-gironella",
+   "name": "Torre Gironella",
+   "zone": "vila-roja",
+   "type": "residential",
+   "anchor": [
+    1010,
+    -868
+   ],
+   "confidence": "bus-stop-anchor",
+   "intensity": 3
+  },
+  {
+   "id": "vila-roja-centre",
+   "name": "Vila-roja",
+   "zone": "vila-roja",
+   "type": "residential",
+   "anchor": [
+    1238,
+    110
+   ],
+   "confidence": "road-anchor",
+   "intensity": 3
+  },
+  {
+   "id": "font-polovora",
+   "name": "Font de la Pólvora",
+   "zone": "vila-roja",
+   "type": "residential",
+   "anchor": [
+    1692,
+    553
+   ],
+   "confidence": "road-anchor",
+   "intensity": 3
+  },
+  {
+   "id": "escola-vila-roja",
+   "name": "Escuelas Vila-roja / Font de la Pólvora",
+   "zone": "vila-roja",
+   "type": "school",
+   "anchor": [
+    1550,
+    350
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 4
+  },
+  {
+   "id": "cap-vila-roja",
+   "name": "CAP Vila-roja",
+   "zone": "vila-roja",
+   "type": "health",
+   "anchor": [
+    1596,
+    427
+   ],
+   "confidence": "road-anchor",
+   "intensity": 3
+  },
+  {
+   "id": "germans-sabat-centre",
+   "name": "Germans Sàbat",
+   "zone": "germans-sabat",
+   "type": "residential",
+   "anchor": [
+    -1250,
+    -1250
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 3
+  },
+  {
+   "id": "taiala",
+   "name": "Taialà",
+   "zone": "germans-sabat",
+   "type": "residential",
+   "anchor": [
+    -895,
+    -1540
+   ],
+   "confidence": "road-anchor",
+   "intensity": 3
+  },
+  {
+   "id": "domeny",
+   "name": "Domeny",
+   "zone": "germans-sabat",
+   "type": "residential",
+   "anchor": [
+    -1390,
+    -1382
+   ],
+   "confidence": "road-anchor",
+   "intensity": 3
+  },
+  {
+   "id": "escoles-domeny-taiala",
+   "name": "Escoles Domeny / Taialà",
+   "zone": "germans-sabat",
+   "type": "school",
+   "anchor": [
+    -1200,
+    -1350
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 4
+  },
+  {
+   "id": "cap-santa-clara",
+   "name": "CAP Santa Clara",
+   "zone": "salut",
+   "type": "health",
+   "anchor": [
+    240,
+    -650
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 4
+  },
+  {
+   "id": "cuap-guell",
+   "name": "CUAP Güell 24 h",
+   "zone": "salut",
+   "type": "health",
+   "anchor": [
+    -660,
+    -698
+   ],
+   "confidence": "bus-stop-anchor",
+   "intensity": 5
+  },
+  {
+   "id": "clinica-girona",
+   "name": "Clínica Girona (C. Barcelona)",
+   "zone": "salut",
+   "type": "health",
+   "anchor": [
+    -180,
+    -350
+   ],
+   "confidence": "road-anchor",
+   "intensity": 4
+  },
+  {
+   "id": "clinica-onyar",
+   "name": "Clínica Onyar",
+   "zone": "salut",
+   "type": "health",
+   "anchor": [
+    350,
+    80
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 3
+  },
+  {
+   "id": "escola-migdia",
+   "name": "Col·legi Migdia",
+   "zone": "escoles",
+   "type": "school",
+   "anchor": [
+    -32,
+    640
+   ],
+   "confidence": "bus-stop-anchor",
+   "intensity": 4
+  },
+  {
+   "id": "institut-carles-rahola",
+   "name": "Institut Carles Rahola",
+   "zone": "escoles",
+   "type": "school",
+   "anchor": [
+    -300,
+    790
+   ],
+   "confidence": "road-anchor",
+   "intensity": 4
+  },
+  {
+   "id": "institut-ermessenda",
+   "name": "Institut Ermessenda",
+   "zone": "escoles",
+   "type": "school",
+   "anchor": [
+    -650,
+    450
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 4
+  },
+  {
+   "id": "institut-vicens-vives",
+   "name": "Institut Jaume Vicens Vives",
+   "zone": "escoles",
+   "type": "school",
+   "anchor": [
+    120,
+    -650
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 4
+  },
+  {
+   "id": "institut-narcis-xifra",
+   "name": "Institut Narcís Xifra",
+   "zone": "escoles",
+   "type": "school",
+   "anchor": [
+    -590,
+    220
+   ],
+   "confidence": "road-anchor",
+   "intensity": 4
+  },
+  {
+   "id": "institut-santiago-sobrequies",
+   "name": "Institut Santiago Sobrequés",
+   "zone": "escoles",
+   "type": "school",
+   "anchor": [
+    -870,
+    560
+   ],
+   "confidence": "road-anchor",
+   "intensity": 4
+  },
+  {
+   "id": "escoles-eixample",
+   "name": "Escoles Eixample (Àgora/Annexa/Joan Bruguera)",
+   "zone": "escoles",
+   "type": "school",
+   "anchor": [
+    -50,
+    -50
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 4
+  },
+  {
+   "id": "escoles-santa-eugenia",
+   "name": "Escoles Santa Eugènia",
+   "zone": "escoles",
+   "type": "school",
+   "anchor": [
+    -800,
+    100
+   ],
+   "confidence": "curado-aprox",
+   "intensity": 4
+  },
+  {
+   "id": "vista-alegre",
+   "name": "Parc Vista Alegre",
+   "zone": "parcs-rius",
+   "type": "park",
+   "anchor": [
+    480,
+    -20
+   ],
+   "confidence": "road-anchor",
+   "intensity": 3
+  },
+  {
+   "id": "ribera-onyar",
+   "name": "Ribera del Onyar",
+   "zone": "parcs-rius",
+   "type": "park",
+   "anchor": [
+    380,
+    80
+   ],
+   "confidence": "road-anchor",
+   "intensity": 4
+  },
+  {
+   "id": "ribera-ter",
+   "name": "Ribera del Ter / Pedret",
+   "zone": "parcs-rius",
+   "type": "park",
+   "anchor": [
+    300,
+    -1450
+   ],
+   "confidence": "road-anchor",
+   "intensity": 4
+  },
+  {
+   "id": "ribera-guell",
+   "name": "Ribera del Güell",
+   "zone": "parcs-rius",
+   "type": "park",
+   "anchor": [
+    -450,
+    -800
+   ],
+   "confidence": "road-anchor",
+   "intensity": 3
+  },
+  {
+   "id": "jutjats",
+   "name": "Jutjats / Ramon Folch",
+   "zone": "eixample",
+   "type": "civic",
+   "anchor": [
+    160,
+    -1050
+   ],
+   "confidence": "bus-stop-anchor",
+   "intensity": 3
+  },
+  {
+   "id": "correus",
+   "name": "Correus / Ramon Folch",
+   "zone": "barri-vell",
+   "type": "civic",
+   "anchor": [
+    182,
+    -1037
+   ],
+   "confidence": "bus-stop-anchor",
+   "intensity": 3
+  },
+  {
+   "id": "parc-tecnologic",
+   "name": "Parc Tecnològic (borde SE)",
+   "zone": "montilivi-palau",
+   "type": "civic",
+   "anchor": [
+    1548,
+    1089
+   ],
+   "confidence": "bus-stop-anchor",
+   "intensity": 3
+  },
+  {
+   "id": "escola-tecnica-agraria",
+   "name": "Escola Tècnica Agrària",
+   "zone": "santa-eugenia",
+   "type": "school",
+   "anchor": [
+    -690,
+    1527
+   ],
+   "confidence": "bus-stop-anchor",
+   "intensity": 3
+  }
+ ],
+ "portals": [
+  {
+   "id": "portal-trueta",
+   "name": "Portal norte · Hospital Trueta (fuera)",
+   "kind": "health",
+   "anchor": [
+    120,
+    -1900
+   ],
+   "external": "Hospital Universitari Dr. Josep Trueta",
+   "actors": [
+    "ambulancia",
+    "bus",
+    "coche"
+   ],
+   "confidence": "portal-externo"
+  },
+  {
+   "id": "portal-estadi",
+   "name": "Portal sur · Estadi de Montilivi (fuera)",
+   "kind": "sport",
+   "anchor": [
+    560,
+    1900
+   ],
+   "external": "Estadi de Montilivi",
+   "actors": [
+    "aficion",
+    "autocar",
+    "bus"
+   ],
+   "confidence": "portal-externo"
+  },
+  {
+   "id": "portal-salt",
+   "name": "Portal oeste · Salt / Santa Caterina / Espai Gironès (fuera)",
+   "kind": "commerce-health",
+   "anchor": [
+    -1900,
+    100
+   ],
+   "external": "Salt",
+   "actors": [
+    "coche",
+    "bus",
+    "ambulancia"
+   ],
+   "confidence": "portal-externo"
+  },
+  {
+   "id": "portal-sant-feliu",
+   "name": "Portal este · Carretera de Sant Feliu (fuera)",
+   "kind": "road",
+   "anchor": [
+    1900,
+    250
+   ],
+   "external": "Sant Feliu de Guíxols",
+   "actors": [
+    "coche",
+    "moto",
+    "ciclista"
+   ],
+   "confidence": "portal-externo"
+  },
+  {
+   "id": "portal-santa-coloma",
+   "name": "Portal suroeste · Santa Coloma (fuera)",
+   "kind": "road",
+   "anchor": [
+    -1500,
+    1600
+   ],
+   "external": "Santa Coloma de Farners",
+   "actors": [
+    "coche",
+    "bus",
+    "reparto"
+   ],
+   "confidence": "portal-externo"
+  }
+ ],
+ "actorProfiles": {
+  "peaton": {
+   "speed_kmh": [
+    3,
+    5
+   ],
+   "spawn": "acera-paso",
+   "budget": [
+    80,
+    150
+   ]
+  },
+  "nino": {
+   "speed_kmh": [
+    2,
+    4
+   ],
+   "spawn": "puerta-escuela-paso",
+   "budget": [
+    20,
+    60
+   ]
+  },
+  "mayor": {
+   "speed_kmh": [
+    2,
+    3.5
+   ],
+   "spawn": "cap-mercado",
+   "budget": [
+    10,
+    30
+   ]
+  },
+  "turista": {
+   "speed_kmh": [
+    2.5,
+    4.5
+   ],
+   "spawn": "barri-vell-estacion",
+   "budget": [
+    15,
+    50
+   ]
+  },
+  "ciclista": {
+   "speed_kmh": [
+    12,
+    22
+   ],
+   "spawn": "carril-bici-eje",
+   "budget": [
+    15,
+    30
+   ]
+  },
+  "vmp": {
+   "speed_kmh": [
+    10,
+    25
+   ],
+   "spawn": "eixample-campus",
+   "budget": [
+    8,
+    20
+   ]
+  },
+  "coche": {
+   "speed_kmh": [
+    0,
+    50
+   ],
+   "spawn": "origen-destino-grafo",
+   "budget": [
+    40,
+    70
+   ]
+  },
+  "taxi": {
+   "speed_kmh": [
+    0,
+    50
+   ],
+   "spawn": "estacion-clinicas",
+   "budget": [
+    4,
+    10
+   ]
+  },
+  "bus": {
+   "speed_kmh": [
+    0,
+    50
+   ],
+   "spawn": "rutas-reales-paradas-AB",
+   "budget": [
+    8,
+    12
+   ]
+  },
+  "autocar": {
+   "speed_kmh": [
+    0,
+    50
+   ],
+   "spawn": "estacion-fontajau-portal-estadi",
+   "budget": [
+    1,
+    4
+   ]
+  },
+  "reparto": {
+   "speed_kmh": [
+    0,
+    40
+   ],
+   "spawn": "carga-descarga-horario",
+   "budget": [
+    4,
+    8
+   ]
+  },
+  "moto": {
+   "speed_kmh": [
+    0,
+    50
+   ],
+   "spawn": "ejes-principales",
+   "budget": [
+    6,
+    12
+   ]
+  },
+  "ambulancia": {
+   "speed_kmh": [
+    0,
+    70
+   ],
+   "spawn": "portal-trueta-cuap-clinicas",
+   "budget": [
+    0,
+    1
+   ]
+  },
+  "servicios": {
+   "speed_kmh": [
+    0,
+    30
+   ],
+   "spawn": "mercado-barri-vell",
+   "budget": [
+    1,
+    3
+   ]
+  }
+ },
+ "scenarios": [
+  {
+   "id": "escolar-0845",
+   "label": "07:45–09:15 escolar",
+   "weights": {
+    "school": 5,
+    "station": 2,
+    "commerce": 2,
+    "residential": 3
+   }
+  },
+  {
+   "id": "punta-0830",
+   "label": "08:30 punta estación+campus+Eixample",
+   "weights": {
+    "station": 5,
+    "university": 5,
+    "commerce": 4,
+    "health": 2
+   }
+  },
+  {
+   "id": "mercado-1000",
+   "label": "10:00 mercado",
+   "weights": {
+    "market": 5,
+    "commerce": 4,
+    "health": 3,
+    "park": 2
+   }
+  },
+  {
+   "id": "comercio-1730",
+   "label": "17:30 comercio y deporte",
+   "weights": {
+    "commerce": 5,
+    "sport": 4,
+    "university": 3,
+    "park": 3
+   }
+  },
+  {
+   "id": "ocio-2000",
+   "label": "20:00 ocio Barri Vell",
+   "weights": {
+    "historic": 5,
+    "commerce": 4,
+    "station": 2,
+    "park": 2
+   }
+  },
+  {
+   "id": "partido",
+   "label": "Día de partido / evento",
+   "weights": {
+    "sport": 6,
+    "station": 3,
+    "commerce": 2
+   }
+  },
+  {
+   "id": "sabado-devesa",
+   "label": "Sábado Devesa",
+   "weights": {
+    "market": 6,
+    "park": 5,
+    "sport": 3
+   }
+  }
+ ],
+ "signRules": {
+  "school": {
+   "vertical": [
+    [
+     "P-21",
+     "niños"
+    ],
+    [
+     "R-307",
+     "no parar"
+    ],
+    [
+     "S-720",
+     "{name}"
+    ]
+   ],
+   "horizontal": [
+    "zigzag-amarillo-acceso",
+    "banda-umbral",
+    "chevrons"
+   ]
+  },
+  "health": {
+   "vertical": [
+    [
+     "P-20c",
+     "peatones"
+    ],
+    [
+     "R-307",
+     "urgencias"
+    ],
+    [
+     "S-720",
+     "{name}"
+    ]
+   ],
+   "horizontal": [
+    "zigzag-amarillo-acceso",
+    "banda-umbral"
+   ]
+  },
+  "station": {
+   "vertical": [
+    [
+     "P-20c",
+     "peatones"
+    ],
+    [
+     "R-307",
+     "no parar"
+    ],
+    [
+     "S-720",
+     "{name}"
+    ]
+   ],
+   "horizontal": [
+    "zigzag-amarillo-acceso",
+    "banda-umbral",
+    "chevrons"
+   ]
+  },
+  "market": {
+   "vertical": [
+    [
+     "P-20c",
+     "peatones"
+    ],
+    [
+     "R-308",
+     "carga"
+    ],
+    [
+     "S-720",
+     "{name}"
+    ]
+   ],
+   "horizontal": [
+    "zigzag-amarillo-acceso",
+    "banda-umbral"
+   ]
+  },
+  "commerce": {
+   "vertical": [
+    [
+     "P-20c",
+     "peatones"
+    ],
+    [
+     "S-720",
+     "{name}"
+    ]
+   ],
+   "horizontal": [
+    "banda-umbral"
+   ]
+  },
+  "university": {
+   "vertical": [
+    [
+     "P-22a",
+     "ciclistas"
+    ],
+    [
+     "P-20c",
+     "peatones"
+    ],
+    [
+     "S-720",
+     "{name}"
+    ]
+   ],
+   "horizontal": [
+    "banda-umbral",
+    "chevrons"
+   ]
+  },
+  "sport": {
+   "vertical": [
+    [
+     "P-20c",
+     "peatones"
+    ],
+    [
+     "S-17",
+     "P"
+    ],
+    [
+     "S-720",
+     "{name}"
+    ]
+   ],
+   "horizontal": [
+    "banda-umbral",
+    "chevrons"
+   ]
+  },
+  "park": {
+   "vertical": [
+    [
+     "P-20c",
+     "peatones"
+    ],
+    [
+     "P-22a",
+     "ciclistas"
+    ],
+    [
+     "S-720",
+     "{name}"
+    ]
+   ],
+   "horizontal": [
+    "banda-umbral"
+   ]
+  },
+  "historic": {
+   "vertical": [
+    [
+     "S-47",
+     "20"
+    ],
+    [
+     "P-20c",
+     "peatones"
+    ],
+    [
+     "S-720",
+     "{name}"
+    ]
+   ],
+   "horizontal": [
+    "banda-umbral"
+   ]
+  },
+  "residential": {
+   "vertical": [
+    [
+     "P-20c",
+     "peatones"
+    ],
+    [
+     "S-720",
+     "{name}"
+    ]
+   ],
+   "horizontal": [
+    "banda-umbral"
+   ]
+  },
+  "civic": {
+   "vertical": [
+    [
+     "P-20c",
+     "peatones"
+    ],
+    [
+     "S-720",
+     "{name}"
+    ]
+   ],
+   "horizontal": [
+    "banda-umbral"
+   ]
+  },
+  "transport": {
+   "vertical": [
+    [
+     "R-307",
+     "no parar"
+    ],
+    [
+     "S-720",
+     "{name}"
+    ]
+   ],
+   "horizontal": [
+    "zigzag-amarillo-acceso",
+    "banda-umbral"
+   ]
+  }
+ },
+ "odRules": {
+  "sameZone": 0.6,
+  "adjacentByDistance": true,
+  "portalWeight": 1.4,
+  "note": "Runtime calcula pesos por tipo/escenario/distancia y rutas Dijkstra sobre grafo dirigido v5.13; semilla fija en simulacros."
+ }
+}
