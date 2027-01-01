@@ -145,9 +145,102 @@ body.cityMode #profeBtns button.on{background:rgba(255,201,40,.78)}
 body.cityMode #profe .minBtn{background:rgba(29,61,48,.40)}
 #profe.min .panelBody,#viewAdjust.min .panelBody{display:none}
 #profe.min .panelHead,#viewAdjust.min .panelHead{gap:10px}
+/* v5.20 pantalla de espera/intro (Samuel: al cargar, la ciudad tarda
+   ~15 s en estabilizarse y tocar en ese momento bloquea un poco).
+   Overlay opaco desde el primer pintado del HTML (antes de que baje
+   el motor 3D): tapa mandos y canvas y se traga todo toque/tecla
+   hasta que main.js confirma ciudad construida Y frames estables.
+   Progreso real por fases de init(), no temporizador decorativo. */
+#boot{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;
+ background:radial-gradient(120% 90% at 50% 0%,#1d3d30 0%,#10231c 55%,#0b1713 100%);
+ touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;
+ padding:calc(var(--sat) + 16px) calc(var(--sar) + 16px) calc(var(--sab) + 16px) calc(var(--sal) + 16px);
+ transition:opacity .38s ease}
+#boot.done{opacity:0;pointer-events:none}
+#bootCard{width:min(420px,100%);text-align:center}
+#bootCar{font-size:64px;line-height:1;animation:bootBob 1.6s ease-in-out infinite}
+@keyframes bootBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+#boot h1{margin:14px 0 2px;font-size:34px;letter-spacing:.5px}
+#boot h1 b{color:var(--acc)}
+#bootSub{margin:0;color:var(--mut);font-size:15px}
+#bootBarWrap{margin:28px auto 10px;height:14px;border-radius:99px;background:rgba(255,255,255,.12);
+ border:1px solid #2b4a3b;overflow:hidden}
+#bootBar{height:100%;width:3%;border-radius:99px;background:linear-gradient(90deg,#2e9e5b,var(--acc));
+ transition:width .45s ease}
+#bootRow{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:14px}
+#bootStage{color:var(--txt);text-align:left}
+#bootPct{color:var(--acc);font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
+#bootHint{margin:18px 0 0;color:var(--mut);font-size:13px;line-height:1.45}
+#bootErr{display:none;margin-top:18px;background:#5a1717;color:#fff;padding:12px;border-radius:12px;font-size:14px;line-height:1.45}
+#bootErr button{margin-top:10px;background:var(--acc);color:#1a1600;border-color:var(--acc);font-weight:700;padding:9px 18px}
+@media(prefers-reduced-motion:reduce){#bootCar{animation:none}#boot,#bootBar{transition:none}}
 </style>
 </head>
 <body class="cityMode">
+<div id="boot" role="status" aria-live="polite" aria-label="Cargando Citi-DGT">
+  <div id="bootCard">
+    <div id="bootCar" aria-hidden="true">🚗</div>
+    <h1>Citi<b>-DGT</b></h1>
+    <p id="bootSub">Girona real · 3 km</p>
+    <div id="bootBarWrap" role="progressbar" aria-label="Progreso de carga" aria-valuemin="0" aria-valuemax="100" aria-valuenow="3"><div id="bootBar"></div></div>
+    <div id="bootRow"><span id="bootStage">Preparando…</span><span id="bootPct">3%</span></div>
+    <p id="bootHint">Espera un momento, tete: estamos montando la ciudad.<br>La pantalla se desbloquea sola cuando todo esté estable.</p>
+    <div id="bootErr"></div>
+  </div>
+</div>
+<script>
+/* v5.20 intro de espera: vive en el HTML para tapar y bloquear desde
+   el primer instante, antes de que main.js (módulo + three.js desde
+   CDN) siquiera arranque. main.js solo empuja progreso real por
+   fases y avisa cuando la ciudad está construida y estable. */
+(function(){
+ var boot=document.getElementById('boot'),bar=document.getElementById('bootBar'),
+     wrap=document.getElementById('bootBarWrap'),stage=document.getElementById('bootStage'),
+     pct=document.getElementById('bootPct'),err=document.getElementById('bootErr'),
+     cur=3,done=false,failed=false;
+ function block(e){if(done||failed)return;
+   if(e.cancelable)e.preventDefault();e.stopPropagation();}
+ ['touchstart','touchmove','touchend','pointerdown','pointermove','mousedown','click','wheel','contextmenu']
+  .forEach(function(t){boot.addEventListener(t,block,{passive:false,capture:true});});
+ addEventListener('keydown',function(e){if(!done&&!failed){e.preventDefault();e.stopPropagation();}},true);
+ window.__boot=function(p,label){
+   if(done||failed)return;
+   cur=Math.max(cur,Math.min(100,Math.round(p)));
+   bar.style.width=cur+'%';pct.textContent=cur+'%';
+   wrap.setAttribute('aria-valuenow',String(cur));
+   if(label)stage.textContent=label;};
+ window.__bootDone=function(){
+   if(done||failed)return;done=true;
+   window.__boot(100,'¡Ciudad lista!'); /* cur ya 100: __boot no retrocede */
+   bar.style.width='100%';pct.textContent='100%';stage.textContent='¡Ciudad lista!';
+   wrap.setAttribute('aria-valuenow','100');
+   requestAnimationFrame(function(){requestAnimationFrame(function(){
+     boot.classList.add('done');
+     setTimeout(function(){boot.remove();},450);});});};
+ window.__bootError=function(msg){
+   if(done||failed)return;failed=true;
+   stage.textContent='Algo ha fallado al cargar';
+   err.style.display='block';
+   err.innerHTML='';
+   var p=document.createElement('div');
+   p.textContent=msg||'No se ha podido cargar la ciudad. Revisa la conexión y vuelve a intentarlo.';
+   var b=document.createElement('button');b.type='button';b.textContent='🔄 Volver a cargar';
+   b.onclick=function(){location.reload();};
+   err.appendChild(p);err.appendChild(b);};
+ /* Si el módulo o el CDN mueren antes de init(), que se vea aquí y
+    no quede la intro girando para siempre. */
+ addEventListener('error',function(e){
+   if(done||failed)return;
+   var t=e.target;
+   if(t&&(t.tagName==='SCRIPT'||t.tagName==='LINK'))
+     window.__bootError('No se ha podido descargar una parte de la app. Revisa la conexión y vuelve a intentarlo.');},true);
+ /* Vigilante: si en 60 s no hay ciudad, ofrecer recargar (móvil lento
+    o red caída a mitad); no desbloquea los mandos a medias. */
+ setTimeout(function(){
+   if(!done&&!failed)
+     window.__bootError('Está tardando más de lo normal ('+cur+'%). Puede ser la conexión: espera un poco más o vuelve a cargar.');},60000);
+})();
+</script>
 <div id="app" aria-label="Visor low poly de Girona"></div>
 <header class="panel" id="head">
   <h1>🚗 Citi-DGT · Girona real 3 km</h1>
