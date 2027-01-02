@@ -1,4 +1,4 @@
-const CACHE = 'citi-dgt-v5.25';
+const CACHE = 'citi-dgt-v5.26';
 const ASSETS = [
   './',
   './index.html',
@@ -8,7 +8,8 @@ const ASSETS = [
   './data/relieve.json',
   './data/paradas.json',
   './data/zonas.json',
-  './data/fichas.json'
+  './data/fichas.json',
+  './data/misiones.json'
 ];
 
 self.addEventListener('install', (event) => {

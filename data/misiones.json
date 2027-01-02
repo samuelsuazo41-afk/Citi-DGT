@@ -1,0 +1,129 @@
+{
+ "ayudas": [
+  "guiado",
+  "avisos",
+  "examen"
+ ],
+ "colores": {
+  "conflicto": "rojo",
+  "decision": "ámbar",
+  "destino": "morado",
+  "huecoSeguro": "verde",
+  "prioritario": "azul",
+  "tu": "turquesa"
+ },
+ "misiones": [
+  {
+   "actor": {
+    "off": 1.5,
+    "rol": "prioritario",
+    "s0": 46,
+    "v": 9.7
+   },
+   "briefing": "Sales del carril de incorporación (derecha, turquesa) al carril de circulación. El coche azul viene por tu izquierda y es prioritario. Espejo → intermitente izquierdo → ángulo muerto → velocidad → hueco. El intermitente avisa, no da prioridad.",
+   "calle": "Carrer d'Emili Grahit",
+   "eje": {
+    "a": [
+     -149,
+     187
+    ],
+    "b": [
+     42,
+     240
+    ]
+   },
+   "estado": "activa",
+   "fin": {
+    "s": 168
+   },
+   "id": "incorporacion-emili-grahit",
+   "jugador": {
+    "off": 4.5,
+    "s0": 88
+   },
+   "pregunta": {
+    "explica": "Cede el que se incorpora; el intermitente avisa, no da prioridad.",
+    "ok": 0,
+    "opciones": [
+     "Yo, que me incorporo: cedo y busco hueco detrás o delante",
+     "El azul, porque llevo el intermitente puesto",
+     "El que vaya más rápido se queda con el carril"
+    ],
+    "q": "Quedas en paralelo con el azul al incorporarte. ¿Quién afloja?"
+   },
+   "puertas": {
+    "decision": {
+     "marca": "banda ámbar de decisión",
+     "s": 128
+    },
+    "finCarril": {
+     "marca": "fin del carril de incorporación",
+     "s": 160
+    },
+    "incorporacion": {
+     "marca": "cruce al carril de circulación",
+     "offMax": 3.0
+    }
+   },
+   "puntua": [
+    "pregunta",
+    "intermitente",
+    "espejo/ángulo muerto",
+    "hueco",
+    "velocidad",
+    "sin forzar"
+   ],
+   "titulo": "Incorporación: ¿quién afloja?"
+  },
+  {
+   "estado": "planificada",
+   "id": "prioridad-ceda-stop",
+   "marca": "ceda/STOP en suelo",
+   "titulo": "Prioridad en cruce"
+  },
+  {
+   "estado": "planificada",
+   "id": "cuadro-amarillo",
+   "marca": "cuadro amarillo",
+   "titulo": "No bloquear el cuadro"
+  },
+  {
+   "estado": "planificada",
+   "id": "bus-sale-parada",
+   "marca": "zona BUS 20 m + S-19",
+   "titulo": "Bus que sale de parada"
+  },
+  {
+   "estado": "planificada",
+   "id": "hora-escolar",
+   "marca": "zigzag amarillo escolar",
+   "titulo": "Hora escolar"
+  },
+  {
+   "estado": "planificada",
+   "id": "llegar-lugar",
+   "marca": "umbral de lugar por color",
+   "titulo": "Llegar a un lugar de vida"
+  },
+  {
+   "estado": "planificada",
+   "id": "puerta-zona",
+   "marca": "puerta de zona turquesa/roja",
+   "titulo": "Entrar en zona 20"
+  },
+  {
+   "estado": "planificada",
+   "id": "aparcar-salir",
+   "marca": "zona azul",
+   "titulo": "Aparcar y salir"
+  },
+  {
+   "estado": "planificada",
+   "id": "giro-ciclista",
+   "marca": "carril bici verde",
+   "titulo": "Giro con ciclista al lado"
+  }
+ ],
+ "nota": "Registro de puertas de misión anclado a marcas y lugares que ya existen en Girona. Capa de misión translúcida: nunca sustituye al pavimento oficial DGT y se apaga en examen. Lo inferido avisa, no suspende.",
+ "version": "v5.26"
+}
