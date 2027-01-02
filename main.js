@@ -3063,7 +3063,7 @@ async function init(){
   signalSys={items,pedItems,clusters,lamp,pedLamp,last:-1};}
  buildRoadIndex(data); // índice semántico Profe sobre la geometría final
  document.getElementById('stats').textContent=
-  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual) flechitas de orientación por carril y combos de giro izquierda/recto/derecha por carril en la planta (próximo cruce en ámbar con distancia y movimientos de mi carril) para orientarse y saber cuándo girar en primera persona; carrocería fina estilo GT elegante con capó inclinado subido, frontal/trasera afinados (faros rasgados, pilotos redondos, difusor y escapes), pilares/esquinas de ventana más finos y espejos laterales modernos de carcasa ovalada baja en la base del pilar A/esquina de la puerta (posición de los círculos de Samuel), al color de la carrocería y orientados al conductor para verlos girando la cabeza sin tapar pantallas; detalles finos de carrocería (nervios del capó, juntas de puerta, matrículas, reflectores, spoiler y llantas de radios) y cabeza 3D flotante transparente en la posición y altura del piloto sentado, que gira mirando hacia donde mira la cámara sin tapar la vista; espejos laterales un poco más hacia el habitáculo (rayas verdes de Samuel en planta, no sobre el capó) y ajuste horizontal del asiento/cabeza hacia los lados (±10 cm, guardado) en el panel Vista; mensajes de acción del cuadro y la computadora parpadean al aparecer/cambiar (urgente frenar en rojo-ámbar con recordatorio, texto siempre legible); paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas; pasos de rueda reparados en las 4 llantas con aleta y paso recortado, y señales verticales +15 % y otro +5 % general (+10 % rotonda/dirección con letras), colores oficiales saturados con bordes/halos de máximo contraste y esquinas fuera de calzada · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe) · capa de paradas de autobús: ${window.__citiBusStops?window.__citiBusStops.total:0} paradas OSM con nombre/líneas re-extraídos (A ${window.__citiBusStops?window.__citiBusStops.A:0} listas con zona reservada, B ${window.__citiBusStops?window.__citiBusStops.B:0} en carril/bahía, C ${window.__citiBusStops?window.__citiBusStops.C:0} a revisar sin pintar ni rutear), zona BUS de 20 m sin aparcamiento, bahía en margen o ensanche mínimo donde faltaba sitio y marquesina solo donde OSM dice shelter · carril compartido legal en ambos sentidos en ${window.__citiShared?window.__citiShared.roads:0} vías de un carril (Profe, combos, planta y grafo ya no lo tratan como sentido único) · grafo dirigido base desde la geometría final (${window.__citiGraph?window.__citiGraph.nodes:0} nodos, ${window.__citiGraph?window.__citiGraph.edges:0} aristas por sentido legal, paradas A/B como nodos) listo para el tráfico por capas · coche v5.15 híbrido visibilidad: cabina alta (ojo 1,37 m, techo ~1,47 m, cintura 0,92 m, asientos +8 cm, interior +4,5 cm) y capó curvo estilo Ferrari con caída 0,94->0,74 m estrechándose al morro, faros/parrilla reacomodados y espejos en su planta z=0,68 a la cintura nueva, para ver las líneas cercanas (~2,9 m de suelo ciego) sin perder la línea GT · v5.16 laterales frontales uniformes (corona de aleta continua con el capó, sin escalón) y anti-bloqueo de pestaña (resolución adaptativa, sin blur en móvil, espejos/repintados aligerados) · zonas de vida v5.14: ${window.__citiLife?window.__citiLife.zones:0} zonas cubriendo ${window.__citiLife?window.__citiLife.segmentsAssigned:0}/${window.__citiLife?window.__citiLife.segmentsTotal:0} segmentos, ${window.__citiLife?window.__citiLife.ready:0}/${window.__citiLife?window.__citiLife.places:0} lugares con acceso listo + ${window.__citiLife?window.__citiLife.portals:0} portales externos (Trueta, Estadi, Salt, Sant Feliu, Santa Coloma), ${window.__citiLife?window.__citiLife.gateways:0} puertas de zona en transiciones reales, vertical/horizontal específica por tipo de lugar y matriz origen-destino ${window.__citiLifeOD?window.__citiLifeOD.reachablePct:0}% alcanzable con escenarios escolar/punta/mercado/comercio/ocio/partido/sábado listos para actores (curado sobre OSM, no inventario oficial) · v5.17 memoria GPU: modo seguro móvil (sin antialias en táctil, DPR ≤1,25 solo a la baja, far por modo), paneles con lienzo menor sin mipmaps y recorte por distancia con texturas solo en radio útil contra el crash «¡Vaya!» de Chrome · v5.18 aleta frontal uniforme sobre la rueda (corona continua hasta el arco, sin escalón), calidad recuperada sin crash (DPR adaptativo 1,25->1,5 solo si sobra frame, paneles con lienzo mayor y mipmaps, anisotropía 8) y pantalla computadora más legible (50 cm, lienzo 960x461 y letra de datos/lección mayor) · v5.19 calidad estabilizada: antialias de vuelta y DPR fijo 1,75 en móvil desde el arranque (antes 1,25 sin antialias esperando subir, de ahí el pixelado), anisotropía 16, mipmaps en todos los paneles y solo bajada de emergencia si el frame se sostiene lento, sin oscilar; memoria de texturas sigue capada por distancia contra el crash · v5.20 pantalla de espera/intro: overlay opaco desde el primer pintado que bloquea todo toque mientras la ciudad se monta (~15 s en móvil), progreso real por fases de carga (datos, calles, aceras, edificios, pintura, vertical, semáforos) cediendo el hilo para que la barra pinte, y desbloqueo solo con la ciudad construida y frames estables; si algo falla o tarda >60 s, mensaje con botón de recargar en vez de intro eterna · v5.21 imagen más estable: DPR 2 fijo con antialias también en móvil (la calidad original, sin el dentado de 1,75 en primera persona), emergencia solo con frame sostenido >42 ms y suelo 1,5 sin caer a pixelado ni oscilar, compensado con recorte de instancias a 360 m en conducción y espejos cada 3 frames; memoria de texturas sigue capada por distancia contra el crash · v5.22 encuadre inicial tras la intro: la cámara se reencuadra al terminar la carga con la cota real del relieve (antes se encuadraba antes de cargar, con cota cero, y el coche aparecía abajo/descentrado), ya alejada ~36 m y centrada en el coche sin tener que minimizar a mano; botón Modo ciudad y simulacro con su distancia cercana de siempre · v5.23 calidad genial estable: DPR 2 fijo con antialias toda la sesión, sin la bajada de emergencia que pixelaba la primera persona a los pocos segundos (capturas 22:28 vs anteriores nítidas), compensado con recorte de instancias a 340 m; memoria de texturas sigue capada por distancia contra el crash · v5.24 mundo estable al acercar/alejar: postes, cabezales de semáforo, caras de señal, pictogramas, coches aparcados y marquesinas fuera del recorte por distancia (ya no desaparecen al hacer zoom ni al desplazar la vista; solo se recortan los paneles de orientación con lienzo grande, con foco en lo mirado y crecimiento inmediato), y sin negro dominante en carteles: halo blanco tras el panel, franja de código y bordes en azul oficial, texto azul marino, postes galvanizados claros y cabezales de semáforo verde oscuro (el pictograma oficial negro de peatón/flechas se queda, es el del catálogo DGT) · v5.25 fichas Drive DGT en la computadora: las 22 fichas t01-t11 y los paneles A/E/M/N/P/R/S de la repo DGT-GASDRIVE de Samuel pasados a data/fichas.json (236 tarjetas de señal por código, 286 tarjetas de estudio normas/auxilios/mecánica/medio, 842 preguntas y 101 tips); la lección de la pantalla Profe muestra la tarjeta de la señal que tienes delante con su referencia de ficha, rotando tarjetas/tips sin señal protagonista, y el test pregunta del banco real con su explicación; pantalla más legible (una fila menos, letra mayor, caja de lección más alta) y conducción menos errática: pedales analógicos con rampa, dirección suavizada, límite de tirón y física en subpasos fijos de 1/120 s igual a cualquier fps, para poder leer la pantalla conduciendo · v5.26 marcas de misión y de cada coche conductor: registro de puertas como datos (data/misiones.json), primera misión completa «Incorporación: ¿quién afloja?» en Carrer d'Emili Grahit con actor prioritario, pregunta A/B/C, cinta de ruta hasta la próxima puerta, banda de decisión, fin de carril, hueco entre coches pintado y medido en verde/ámbar/rojo, pausa-flash si fuerzas en paralelo y veredicto 6 criterios; cada coche conductor (tú, actor y tráfico del simulacro) lleva halo de huella, chevron, estela de trayectoria, cinta de frenado según velocidad, flecha de intención con intermitente y etiqueta mínima en los relevantes, sin teñir la carrocería; ayudas guiado/avisos/examen (en examen sin marcas de misión) y pavimento oficial DGT intocable`;
+  `${data.buildings.length} edificios · ${data.roads.length} tramos · carriles ≥3 m, rotondas de 2 carriles cómodos donde cabe · aceras y esquinas con bordillo · ${data.signals.length} semáforos en esquina en ${signalSys?signalSys.clusters.length:0} cruces (ciclo 60 s, ola verde) · coche 4,5×1,8 m · flechas en carriles, entradas, salidas y anillo antihorario; edificios recortados fuera de calzada, ceda/stop en suelo y vertical reglamentaria con cara al conductor (límites y sentido prohibido derivados, marcados inferido); primera persona panorámica 120° (+20 % sobre 100°) con espejos funcionales/movibles sin deformar mandos ni espejos, interior moderno con pantalla Profe DGT integrada e inclinada, tablero en capas y zona de pies despejada; vertical oficial con halo retrorreflectante día/noche · computadora Profe DGT activa: localización vía/carril/límite, registro de señales, sensores 360° con planta tipo Tesla en pantalla del coche y panel, voz por speakers con subtítulos, pregunta interactiva y pausa-flash; cuadro del volante vivo (velocímetro 0-240, marcas 30/40/50/100, consejo de marcha/rutina) y computadora con más datos de aprendizaje (semáforo/señales, distancia de detención, pendiente y lección DGT contextual) flechitas de orientación por carril y combos de giro izquierda/recto/derecha por carril en la planta (próximo cruce en ámbar con distancia y movimientos de mi carril) para orientarse y saber cuándo girar en primera persona; carrocería fina estilo GT elegante con capó inclinado subido, frontal/trasera afinados (faros rasgados, pilotos redondos, difusor y escapes), pilares/esquinas de ventana más finos y espejos laterales modernos de carcasa ovalada baja en la base del pilar A/esquina de la puerta (posición de los círculos de Samuel), al color de la carrocería y orientados al conductor para verlos girando la cabeza sin tapar pantallas; detalles finos de carrocería (nervios del capó, juntas de puerta, matrículas, reflectores, spoiler y llantas de radios) y cabeza 3D flotante transparente en la posición y altura del piloto sentado, que gira mirando hacia donde mira la cámara sin tapar la vista; espejos laterales un poco más hacia el habitáculo (rayas verdes de Samuel en planta, no sobre el capó) y ajuste horizontal del asiento/cabeza hacia los lados (±10 cm, guardado) en el panel Vista; mensajes de acción del cuadro y la computadora parpadean al aparecer/cambiar (urgente frenar en rojo-ámbar con recordatorio, texto siempre legible); paneles Profe/Vista transparentes y minimizables, Profe aún más transparente en modo ciudad y pantalla del coche ancha integrada sobre el tablero sin tapar el parabrisas; pasos de rueda reparados en las 4 llantas con aleta y paso recortado, y señales verticales +15 % y otro +5 % general (+10 % rotonda/dirección con letras), colores oficiales saturados con bordes/halos de máximo contraste y esquinas fuera de calzada · ${window.__citiVertical?window.__citiVertical.signs:0} señales verticales DGT en ${window.__citiVertical?window.__citiVertical.poles:0} postes (varias por poste donde coinciden; derivadas marcadas inferido en informe) · capa de paradas de autobús: ${window.__citiBusStops?window.__citiBusStops.total:0} paradas OSM con nombre/líneas re-extraídos (A ${window.__citiBusStops?window.__citiBusStops.A:0} listas con zona reservada, B ${window.__citiBusStops?window.__citiBusStops.B:0} en carril/bahía, C ${window.__citiBusStops?window.__citiBusStops.C:0} a revisar sin pintar ni rutear), zona BUS de 20 m sin aparcamiento, bahía en margen o ensanche mínimo donde faltaba sitio y marquesina solo donde OSM dice shelter · carril compartido legal en ambos sentidos en ${window.__citiShared?window.__citiShared.roads:0} vías de un carril (Profe, combos, planta y grafo ya no lo tratan como sentido único) · grafo dirigido base desde la geometría final (${window.__citiGraph?window.__citiGraph.nodes:0} nodos, ${window.__citiGraph?window.__citiGraph.edges:0} aristas por sentido legal, paradas A/B como nodos) listo para el tráfico por capas · coche v5.15 híbrido visibilidad: cabina alta (ojo 1,37 m, techo ~1,47 m, cintura 0,92 m, asientos +8 cm, interior +4,5 cm) y capó curvo estilo Ferrari con caída 0,94->0,74 m estrechándose al morro, faros/parrilla reacomodados y espejos en su planta z=0,68 a la cintura nueva, para ver las líneas cercanas (~2,9 m de suelo ciego) sin perder la línea GT · v5.16 laterales frontales uniformes (corona de aleta continua con el capó, sin escalón) y anti-bloqueo de pestaña (resolución adaptativa, sin blur en móvil, espejos/repintados aligerados) · zonas de vida v5.14: ${window.__citiLife?window.__citiLife.zones:0} zonas cubriendo ${window.__citiLife?window.__citiLife.segmentsAssigned:0}/${window.__citiLife?window.__citiLife.segmentsTotal:0} segmentos, ${window.__citiLife?window.__citiLife.ready:0}/${window.__citiLife?window.__citiLife.places:0} lugares con acceso listo + ${window.__citiLife?window.__citiLife.portals:0} portales externos (Trueta, Estadi, Salt, Sant Feliu, Santa Coloma), ${window.__citiLife?window.__citiLife.gateways:0} puertas de zona en transiciones reales, vertical/horizontal específica por tipo de lugar y matriz origen-destino ${window.__citiLifeOD?window.__citiLifeOD.reachablePct:0}% alcanzable con escenarios escolar/punta/mercado/comercio/ocio/partido/sábado listos para actores (curado sobre OSM, no inventario oficial) · v5.17 memoria GPU: modo seguro móvil (sin antialias en táctil, DPR ≤1,25 solo a la baja, far por modo), paneles con lienzo menor sin mipmaps y recorte por distancia con texturas solo en radio útil contra el crash «¡Vaya!» de Chrome · v5.18 aleta frontal uniforme sobre la rueda (corona continua hasta el arco, sin escalón), calidad recuperada sin crash (DPR adaptativo 1,25->1,5 solo si sobra frame, paneles con lienzo mayor y mipmaps, anisotropía 8) y pantalla computadora más legible (50 cm, lienzo 960x461 y letra de datos/lección mayor) · v5.19 calidad estabilizada: antialias de vuelta y DPR fijo 1,75 en móvil desde el arranque (antes 1,25 sin antialias esperando subir, de ahí el pixelado), anisotropía 16, mipmaps en todos los paneles y solo bajada de emergencia si el frame se sostiene lento, sin oscilar; memoria de texturas sigue capada por distancia contra el crash · v5.20 pantalla de espera/intro: overlay opaco desde el primer pintado que bloquea todo toque mientras la ciudad se monta (~15 s en móvil), progreso real por fases de carga (datos, calles, aceras, edificios, pintura, vertical, semáforos) cediendo el hilo para que la barra pinte, y desbloqueo solo con la ciudad construida y frames estables; si algo falla o tarda >60 s, mensaje con botón de recargar en vez de intro eterna · v5.21 imagen más estable: DPR 2 fijo con antialias también en móvil (la calidad original, sin el dentado de 1,75 en primera persona), emergencia solo con frame sostenido >42 ms y suelo 1,5 sin caer a pixelado ni oscilar, compensado con recorte de instancias a 360 m en conducción y espejos cada 3 frames; memoria de texturas sigue capada por distancia contra el crash · v5.22 encuadre inicial tras la intro: la cámara se reencuadra al terminar la carga con la cota real del relieve (antes se encuadraba antes de cargar, con cota cero, y el coche aparecía abajo/descentrado), ya alejada ~36 m y centrada en el coche sin tener que minimizar a mano; botón Modo ciudad y simulacro con su distancia cercana de siempre · v5.23 calidad genial estable: DPR 2 fijo con antialias toda la sesión, sin la bajada de emergencia que pixelaba la primera persona a los pocos segundos (capturas 22:28 vs anteriores nítidas), compensado con recorte de instancias a 340 m; memoria de texturas sigue capada por distancia contra el crash · v5.24 mundo estable al acercar/alejar: postes, cabezales de semáforo, caras de señal, pictogramas, coches aparcados y marquesinas fuera del recorte por distancia (ya no desaparecen al hacer zoom ni al desplazar la vista; solo se recortan los paneles de orientación con lienzo grande, con foco en lo mirado y crecimiento inmediato), y sin negro dominante en carteles: halo blanco tras el panel, franja de código y bordes en azul oficial, texto azul marino, postes galvanizados claros y cabezales de semáforo verde oscuro (el pictograma oficial negro de peatón/flechas se queda, es el del catálogo DGT) · v5.25 fichas Drive DGT en la computadora: las 22 fichas t01-t11 y los paneles A/E/M/N/P/R/S de la repo DGT-GASDRIVE de Samuel pasados a data/fichas.json (236 tarjetas de señal por código, 286 tarjetas de estudio normas/auxilios/mecánica/medio, 842 preguntas y 101 tips); la lección de la pantalla Profe muestra la tarjeta de la señal que tienes delante con su referencia de ficha, rotando tarjetas/tips sin señal protagonista, y el test pregunta del banco real con su explicación; pantalla más legible (una fila menos, letra mayor, caja de lección más alta) y conducción menos errática: pedales analógicos con rampa, dirección suavizada, límite de tirón y física en subpasos fijos de 1/120 s igual a cualquier fps, para poder leer la pantalla conduciendo · v5.26 marcas de misión y de cada coche conductor: registro de puertas como datos (data/misiones.json), primera misión completa «Incorporación: ¿quién afloja?» en Carrer d'Emili Grahit con actor prioritario, pregunta A/B/C, cinta de ruta hasta la próxima puerta, banda de decisión, fin de carril, hueco entre coches pintado y medido en verde/ámbar/rojo, pausa-flash si fuerzas en paralelo y veredicto 6 criterios; cada coche conductor (tú, actor y tráfico del simulacro) lleva halo de huella, chevron, estela de trayectoria, cinta de frenado según velocidad, flecha de intención con intermitente y etiqueta mínima en los relevantes, sin teñir la carrocería; ayudas guiado/avisos/examen (en examen sin marcas de misión) y pavimento oficial DGT intocable · v5.27 sensor de trayectoria siempre con tu coche: chevrons verdes sobre el pavimento delante (trayectoria real caminando la red por sentidos legales, gira con tu intermitente en el próximo cruce) y detrás (de dónde vienes), salidas laterales del cruce en ámbar si no has elegido, y color de plan verde/ámbar/rojo ante cruce, ceda, paso, semáforo o sentido contrario, en libre, ciudad, primera persona, misión y simulacro; solo se apaga en examen o desde Capas, sin texturas nuevas`;
  await bootStage(96,'Estabilizando la ciudad…');
  buildCullRegistry();
 }
@@ -4258,6 +4258,204 @@ function updateCarMarks(now){
   traffic:trafficMarks.filter(m=>m.g.visible).length,
   help:MISSION.help};}
 
+// ===== v5.27 sensor de trayectoria de tu coche (chevrons verdes) =====
+// Samuel (2-ene-2027, captura con chevrons verdes delante/detrás y
+// girando en el cruce): el sensor acompaña SIEMPRE a su coche
+// conduciendo —libre, ciudad, primera persona, misión y simulacro—
+// para anticipar y saber el plan: por dónde va la calle, dónde está
+// el próximo cruce y qué salidas tiene, y qué hay que decidir antes
+// de llegar. Chevrons verdes sobre el pavimento siguiendo la calle
+// REAL (camina la red por sentidos legales, no una recta): delante
+// la trayectoria que viene, detrás de dónde vienes. Con intermitente
+// la trayectoria gira hacia ese lado en el próximo cruce; sin
+// intermitente sigue recto y las salidas laterales se anuncian en
+// ámbar. Color = plan: verde sigue, ámbar decide (cruce, ceda, paso,
+// ámbar), rojo para (rojo, STOP, sentido contrario). Solo se apaga
+// en examen (ayudas) o desde Capas. Pavimento oficial intocable:
+// capa translúcida encima, sin texturas (no toca la memoria GPU).
+const SENSOR={on:localStorage.getItem('citiSensor')!=='0',adj:null,
+ path:null,lastCalc:0,lastX:1e9,lastZ:1e9,lastInd:0,nodeDist:null,
+ options:[],hazard:null,plan:''};
+function chevronMesh(color,opacity){
+ const sh=new THREE.Shape();
+ sh.moveTo(-1.15,-.62);sh.lineTo(0,.72);sh.lineTo(1.15,-.62);
+ sh.lineTo(1.15,-1.12);sh.lineTo(0,.18);sh.lineTo(-1.15,-1.12);
+ sh.closePath();
+ const geo=new THREE.ShapeGeometry(sh);geo.rotateX(Math.PI/2);
+ geo.scale(S,S,S);
+ const m=new THREE.Mesh(geo,markMat(color,opacity));
+ m.renderOrder=7;m.frustumCulled=false;scene.add(m);return m;}
+const sensorAhead=[],sensorBehind=[],sensorOpts=[];
+for(let i=0;i<12;i++)sensorAhead.push(chevronMesh(0x2ee66b,.9));
+for(let i=0;i<3;i++)sensorBehind.push(chevronMesh(0x2ee66b,.7));
+for(let i=0;i<2;i++)sensorOpts.push(chevronMesh(0xffb300,.85));
+{const row=document.createElement('label');
+ row.innerHTML='<input type="checkbox" '+(SENSOR.on?'checked':'')+
+  '> Sensor trayectoria (chevrons)';
+ row.querySelector('input').onchange=e=>{SENSOR.on=e.target.checked;
+  try{localStorage.setItem('citiSensor',SENSOR.on?'1':'0');}catch(_){}};
+ layerList.appendChild(row);}
+function sensorAdjacency(){
+ if(SENSOR.adj||!roadSegs.length)return SENSOR.adj;
+ const adj=new Map();
+ for(const sg of roadSegs)for(const[pt,atA]of[[sg.a,true],[sg.b,false]]){
+  const k=pt[0].toFixed(2)+','+pt[1].toFixed(2);if(!adj.has(k))adj.set(k,[]);
+  adj.get(k).push({sg,atA,out:atA?[sg.ux,sg.uz]:[-sg.ux,-sg.uz]});}
+ SENSOR.adj=adj;return adj;}
+// Camina la red desde tu carril: trayectoria real que viene, con el
+// próximo cruce y sus salidas. Lo inferido orienta, no suspende.
+function sensorWalk(loc,targetLen){
+ const adj=sensorAdjacency();if(!adj||!loc||!loc.sg)return null;
+ let sg=loc.sg,fwd=loc.fwd;
+ let dir=fwd?[sg.ux,sg.uz]:[-sg.ux,-sg.uz];
+ let offset=loc.sideLat; // >0 = mi lado derecho de la marcha
+ const pts=[{x:P.x,z:P.z,yaw:P.yaw,d:0}];
+ let dist=0,nodeDist=null,options=[],guard=0;
+ let remain=(fwd?1-loc.t:loc.t)*sg.L;
+ let cx=loc.qx,cz=loc.qz; // centro de la vía bajo el coche
+ while(dist<targetLen&&guard++<60){
+  const step=Math.min(remain,targetLen-dist);
+  const nSteps=Math.max(1,Math.round(step/3));
+  for(let i=1;i<=nSteps;i++){
+   const s=step*i/nSteps;
+   const px=cx+dir[0]*s-dir[1]*offset,pz=cz+dir[1]*s+dir[0]*offset;
+   pts.push({x:px,z:pz,yaw:Math.atan2(dir[0],dir[1]),d:dist+s});}
+  dist+=step;cx+=dir[0]*remain;cz+=dir[1]*remain;
+  if(dist>=targetLen)break;
+  // Nodo: salidas legales (sin cambio de sentido salvo callejón).
+  const arms=adj.get(cx.toFixed(2)+','+cz.toFixed(2))||[];
+  const exits=[];
+  for(const a of arms){
+   if(a.sg===sg)continue;
+   const travelFwd=a.atA;
+   if(!legalDir(a.sg.r,travelFwd)&&!a.sg.r.roundabout)continue;
+   if(a.sg.r.roundabout&&travelFwd!==((a.sg.r.lf||0)>0))continue;
+   if(exits.some(e=>e.out[0]*a.out[0]+e.out[1]*a.out[1]>.985))continue;
+   const ang=Math.atan2(dir[0]*a.out[1]-dir[1]*a.out[0],
+    dir[0]*a.out[0]+dir[1]*a.out[1])*180/Math.PI;
+   exits.push({...a,travelFwd,ang,kind:Math.abs(ang)<=32?'T':
+    ang>32?'R':'L'});}
+  const usable=exits.filter(e=>Math.abs(e.ang)<155);
+  const pool=usable.length?usable:exits;
+  if(!pool.length)break;
+  const realCross=pool.length>1||Math.abs(pool[0].ang)>32;
+  if(realCross&&nodeDist===null){nodeDist=dist;
+   options=['L','T','R'].map(k=>pool.filter(e=>e.kind===k)
+    .sort((a,b)=>Math.abs(Math.abs(a.ang)-(k==='T'?0:90))-
+     Math.abs(Math.abs(b.ang)-(k==='T'?0:90)))[0]).filter(Boolean)
+    .map(e=>({kind:e.kind,ang:e.ang,
+    x:cx+e.out[0]*8-e.out[1]*offset,z:cz+e.out[1]*8+e.out[0]*offset,
+    yaw:Math.atan2(e.out[0],e.out[1])}));}
+  let next=null;
+  if(indicator===-1)next=pool.filter(e=>e.kind==='L')
+    .sort((a,b)=>Math.abs(a.ang+90)-Math.abs(b.ang+90))[0];
+  if(indicator===1)next=pool.filter(e=>e.kind==='R')
+    .sort((a,b)=>Math.abs(a.ang-90)-Math.abs(b.ang-90))[0];
+  if(!next)next=[...pool].sort((a,b)=>
+    (Math.abs(a.ang)+(a.sg.ri===sg.ri?-14:0))-
+    (Math.abs(b.ang)+(b.sg.ri===sg.ri?-14:0)))[0];
+  sg=next.sg;fwd=next.travelFwd;dir=next.out;remain=sg.L;
+  // Carril destino: mismo lado, sin salir de la calzada nueva.
+  const half=sg.r.w/2;
+  offset=isSharedRoad(sg.r)?0:
+   Math.max(.9,Math.min(Math.max(offset,.9),Math.max(.9,half-1.1)));
+ }
+ return {pts,nodeDist,options};}
+function sensorPointAt(pts,s){
+ if(s<=0)return pts[0];
+ for(let i=1;i<pts.length;i++){if(pts[i].d>=s){
+  const a=pts[i-1],b=pts[i],t=(s-a.d)/Math.max(.01,b.d-a.d);
+  return {x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,
+   yaw:a.yaw+Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))*t};}}
+ return pts[pts.length-1];}
+function updateSensor(now){
+ const exam=MISSION.on&&MISSION.help===2;
+ const show=SENSOR.on&&!exam&&roadSegs.length>0;
+ trailPush(playerMark.trail,P.x,P.z,P.yaw,now);
+ if(!show){[...sensorAhead,...sensorBehind,...sensorOpts]
+   .forEach(m=>m.visible=false);
+  window.__citiSensor={on:false,exam};return;}
+ const moved=Math.hypot(P.x-SENSOR.lastX,P.z-SENSOR.lastZ);
+ if(now-SENSOR.lastCalc>140||moved>3||indicator!==SENSOR.lastInd){
+  SENSOR.lastCalc=now;SENSOR.lastX=P.x;SENSOR.lastZ=P.z;
+  SENSOR.lastInd=indicator;
+  const loc=PROFE.loc&&PROFE.loc.sg?PROFE.loc:locateCar();
+  const kmh=Math.abs(P.v)*3.6;
+  const len=Math.max(30,Math.min(88,26+kmh*1.5));
+  const walk=loc&&loc.onRoad?sensorWalk(loc,len):null;
+  SENSOR.path=walk;SENSOR.nodeDist=walk?walk.nodeDist:null;
+  SENSOR.options=walk?walk.options:[];
+  // Plan/anticipación: lo primero que exige decidir.
+  let hazard=null;
+  if(loc&&loc.wrong&&loc.onRoad)
+   hazard={d:6,color:0xff3b30,plan:'sentido contrario: sal de este carril'};
+  const sig=PROFE.signal;
+  if(!hazard&&sig&&sig.ahead>0&&sig.ahead<55&&sig.state!=='G')
+   hazard={d:sig.ahead,color:sig.state==='R'?0xff3b30:0xffb300,
+    plan:'semáforo '+(sig.state==='R'?'rojo':'ámbar')+' a '+
+     Math.round(sig.ahead)+' m'};
+  if(!hazard)for(const s of PROFE.near||[]){
+   if(s.ahead>2&&s.ahead<42&&['R-2','R-1','S-13','P-20a'].includes(s.code)){
+    hazard={d:s.ahead,color:s.code==='R-2'?0xff3b30:0xffb300,
+     plan:s.name+' a '+Math.round(s.ahead)+' m'};break;}}
+  SENSOR.hazard=hazard;
+  SENSOR.plan=hazard?hazard.plan:
+   SENSOR.nodeDist!==null?'cruce a '+Math.round(SENSOR.nodeDist)+' m'+
+    (indicator===-1?' · giras a la izquierda':
+     indicator===1?' · giras a la derecha':
+     SENSOR.options.length>1?' · salidas '+
+      SENSOR.options.map(o=>o.kind).join('/')+' (intermitente para elegir)':
+      ' · sigue la calle'):
+   'sigue la calle, sin cruce a la vista';}
+ const walk=SENSOR.path;
+ const flow=(now*.0035)%6.5; // pulso que avanza: se lee el sentido
+ sensorAhead.forEach((m,i)=>{
+  const s=5.5+flow+i*6.5;
+  if(!walk||s>walk.pts[walk.pts.length-1].d-1){m.visible=false;return;}
+  const p=sensorPointAt(walk.pts,s);
+  m.visible=true;
+  m.position.set(p.x*S,surfaceY(p.x,p.z)+M(.07),p.z*S);
+  m.rotation.y=p.yaw;
+  const near=1-i/sensorAhead.length;
+  let color=0x2ee66b;
+  if(SENSOR.hazard&&s>SENSOR.hazard.d-13)color=SENSOR.hazard.color;
+  else if(SENSOR.nodeDist!==null&&!indicator&&
+   SENSOR.options.length>1&&s>SENSOR.nodeDist-11&&s<SENSOR.nodeDist+4)
+   color=0xffb300;
+  m.material.color.set(color);
+  m.material.opacity=.34+.6*near*(0.82+0.18*Math.sin(now*.006-i*.9));
+  const sc=1+near*.25;m.scale.set(sc,1,sc);});
+ // Detrás: de dónde vienes (estela real, no recta).
+ const trail=playerMark.trail.pts;
+ sensorBehind.forEach((m,i)=>{
+  const back=6+i*5.5;let acc=0,placed=false;
+  for(let j=trail.length-1;j>0;j--){
+   const a=trail[j],b=trail[j-1];
+   acc+=Math.hypot(a[0]-b[0],a[1]-b[1]);
+   if(acc>=back){m.visible=true;placed=true;
+    m.position.set(b[0]*S,surfaceY(b[0],b[1])+M(.07),b[1]*S);
+    m.rotation.y=b[2];m.material.color.set(0x2ee66b);
+    m.material.opacity=.75-i*.22;break;}}
+  if(!placed){ // aún sin estela: recta detrás, como tu captura
+   const fx=Math.sin(P.yaw),fz=Math.cos(P.yaw);
+   const bx=P.x-fx*back,bz=P.z-fz*back;
+   m.visible=true;m.rotation.y=P.yaw;
+   m.position.set(bx*S,surfaceY(bx,bz)+M(.07),bz*S);
+   m.material.color.set(0x2ee66b);m.material.opacity=.75-i*.22;}});
+ // Salidas laterales del próximo cruce, en ámbar, si no has elegido.
+ const sideOpts=!indicator&&SENSOR.nodeDist!==null&&SENSOR.nodeDist<48?
+  SENSOR.options.filter(o=>o.kind!=='T').slice(0,2):[];
+ sensorOpts.forEach((m,i)=>{
+  const o=sideOpts[i];
+  m.visible=!!o;if(!o)return;
+  m.position.set(o.x*S,surfaceY(o.x,o.z)+M(.075),o.z*S);
+  m.rotation.y=o.yaw;
+  m.material.opacity=.55+.35*Math.sin(now*.007);});
+ window.__citiSensor={on:true,plan:SENSOR.plan,nodeDist:SENSOR.nodeDist,
+  options:SENSOR.options.map(o=>o.kind),
+  hazard:SENSOR.hazard?SENSOR.hazard.plan:null,
+  ahead:sensorAhead.filter(m=>m.visible).length};}
+
 // ===== Computadora Profe: localización, sensores, planta, voz =====
 function signalStateAt(cl,phase,now){const t=(now/1000+cl.offset)%60;
  if(phase===0)return t<25?'G':t<28?'A':'R';
@@ -4288,7 +4486,7 @@ function locateCar(){
  else lane=Math.max(1,Math.min(legal,Math.floor(Math.max(0,sideLat)/laneW)+1));
  const limit=r.maxspeed||(r.c==='living_street'?20:['secondary','tertiary'].includes(r.c)?50:30);
  const zone=lifeZoneAt(P.x,P.z),nearPlace=lifeNearestPlace(P.x,P.z,90);
- return {road:r,name:r.n||'vía sin nombre',cls:r.c,dist:best.d,lat,sideLat,fwd,
+ return {road:r,sg:best.sg,t:best.t,qx:best.qx,qz:best.qz,name:r.n||'vía sin nombre',cls:r.c,dist:best.d,lat,sideLat,fwd,
   zone:zone?zone.name:'',zoneId:zone?zone.id:'',zoneKind:zone?zone.kind:'',
   place:nearPlace?nearPlace.place.name:'',placeType:nearPlace?nearPlace.place.type:'',
   placeDist:nearPlace?Math.round(nearPlace.dist):null,
@@ -5056,5 +5254,5 @@ renderer.setAnimationLoop(()=>{const now=performance.now(),rawDt=(now-lastT)/100
  // los pocos segundos en las capturas de las 22:28 frente a las
  // anteriores nítidas). Sin reasignar framebuffer nunca: ni oscila
  // ni se degrada; la memoria sigue capada por distancia (v5.17).
- updateCull(false);const dtDrive=PROFE.paused?0:dt;stepCar(dtDrive);stepSim(dtDrive);stepMission(dtDrive);updateCarMarks(now);stepSignals(now);stepProfe(now);stepCluster(now);if(!driving&&!firstPerson)controls.update();updatePilotHead();renderMirrors();renderer.render(scene,camera);
+ updateCull(false);const dtDrive=PROFE.paused?0:dt;stepCar(dtDrive);stepSim(dtDrive);stepMission(dtDrive);updateCarMarks(now);updateSensor(now);stepSignals(now);stepProfe(now);stepCluster(now);if(!driving&&!firstPerson)controls.update();updatePilotHead();renderMirrors();renderer.render(scene,camera);
  if(firstPerson){renderer.autoClear=false;renderer.clearDepth();renderer.render(mirrorOverlay,mirrorOverlayCam);renderer.autoClear=true;}});
